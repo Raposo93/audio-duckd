@@ -104,6 +104,60 @@ Si una etapa falla, guardar JSON antes/después, versiones y logs del daemon.
 **El ciclo de vida real de Linphone sigue sin verificar** hasta completar estas
 pruebas; no se debe dar por cerrado ese criterio solo con el backend simulado.
 
+## Comprobación del aislamiento de Discord
+
+Pendiente de ejecutar para [#6](https://github.com/Raposo93/audio-duckd/issues/6).
+Realizarla en una sesión de prueba con PipeWire, `pipewire-pulse`, Discord, Brave
+y Linphone. Registrar también la versión del gestor de sesión. El resultado
+determina si la captura directa es viable para el backend.
+
+La [API de libpulse](https://www.freedesktop.org/software/pulseaudio/doxygen/stream_8h.html)
+permite asociar una captura a un único índice de reproducción con
+`pa_stream_set_monitor_stream()` antes de abrirla. El
+[servidor Pulse de PipeWire](https://github.com/PipeWire/pipewire/blob/1.2.0/src/modules/module-protocol-pulse/pulse-server.c)
+traduce esa petición a un destino en su grafo. Comprobar los enlaces y la señal
+en la versión instalada, incluso si la apertura devuelve éxito.
+
+1. Dejar parado el daemon y usar `--inspect` para localizar un **stream de
+   reproducción** de Discord. Con `pactl list sink-inputs` localizar su salida
+   actual y con `pactl list sinks` obtener el nombre exacto de su fuente monitor.
+   Volver a comprobar el índice y el cliente de Discord antes de cada captura.
+2. Con `parec` y FFmpeg disponibles, sustituir `INDEX` y `MONITOR` por esos
+   valores. El comando usa ventanas de 50 ms a 48 kHz y muestra solo RMS en dBFS.
+   Los datos PCM pasan por una tubería en memoria. El límite de 30 s permite
+   repetir cada etapa por separado. Estas herramientas son para esta prueba.
+
+   ```sh
+   timeout 30s parec --raw --format=s16le --rate=48000 --channels=2 \
+     --client-name=audio-duckd-discord-test --stream-name=audio-duckd-discord-test \
+     --monitor-stream=INDEX --device=MONITOR \
+     --property=node.dont-fallback=true --property=node.dont-reconnect=true \
+     --property=node.dont-move=true |
+     ffmpeg -hide_banner -loglevel warning -f s16le -ar 48000 -ac 2 -i pipe:0 \
+       -af 'asetnsamples=n=2400:p=0,astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-' \
+       -f null -
+   ```
+
+3. Mientras corre la captura, usar `pw-link -l` para comprobar que las entradas
+   del nodo `audio-duckd-discord-test` solo reciben enlaces desde la reproducción
+   de Discord. Si aparece un enlace desde el micrófono, la mezcla de salida u otra
+   aplicación, detener la prueba y registrar un fallo de aislamiento.
+4. Con Discord en silencio y su stream aún presente, reproducir audio en Brave,
+   luego en Linphone, y hablar en el micrófono sin retorno local. El RMS de Discord
+   debe mantenerse en el nivel de fondo. Pedir a otra persona que hable en Discord
+   y comprobar que el RMS sube también con Brave reproduciendo simultáneamente.
+   Repetir con cada stream de Discord cuando haya varios. Registrar también si un
+   cambio de volumen o ensordecimiento en Discord modifica la lectura.
+5. Mover Discord a otra salida y después cerrar su stream mientras otra aplicación
+   sigue reproduciendo. Comprobar que la captura queda aislada o se queda sin
+   muestras. Si hay que abrirla de nuevo, volver a resolver el índice y la fuente
+   monitor, repetir los controles y verificar que cerrar `parec` deja Discord audible.
+
+Una captura sin muestras no demuestra silencio. Registrar por separado la ausencia
+de muestras, el RMS con muestras silenciosas y los errores de apertura. Conservar
+solo niveles, versiones y observaciones. Hasta tener estos resultados, la elección
+del backend y cualquier cambio de enrutamiento quedan pendientes.
+
 ## Registro de resultados
 
 Registrar fecha con zona horaria, commit y cambios locales, versiones, configuración
