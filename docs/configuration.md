@@ -34,9 +34,8 @@ backend de escritura.
 ### Contrato de parámetros de Discord
 
 El medidor de Discord usa `sample_interval_seconds` como duración de la ventana
-RMS. Los umbrales y tiempos de transición quedan reservados para la detección
-de actividad. La presencia de Discord solo sirve para excluirlo de los objetivos
-en el modo normal.
+RMS. Los umbrales y tiempos de transición determinan el campo `active` en
+`--monitor-discord`. La atenuación del modo normal sigue dependiendo de Linphone.
 
 | Campo dentro de `discord` | Predeterminado | Unidad, semántica y validación |
 | --- | --- | --- |
@@ -49,7 +48,8 @@ en el modo normal.
 El nivel será `20 * log10(RMS)` con amplitud normalizada a escala completa (1);
 el silencio representa nivel -infinito, pero los umbrales configurados deben ser
 finitos. Entre los umbrales se conserva el estado y se reinicia el temporizador
-de transición pendiente. Los tiempos se medirán con reloj monótono; cero permite
-la transición en la primera muestra que cumpla el umbral. Si ambos umbrales son
-iguales, se evalúa solo la transición desde el estado actual, una por muestra.
-Los booleanos, cadenas y `null` no se aceptan como números en ningún parámetro.
+de transición pendiente. Los tiempos se miden con reloj monótono. Cero permite
+la transición en la primera muestra que cumpla el umbral, o en la primera
+observación de pérdida de señal para la liberación. Si ambos umbrales son iguales,
+se evalúa solo la transición desde el estado actual, una por sondeo. Los
+booleanos, cadenas y `null` no se aceptan como números en ningún parámetro.

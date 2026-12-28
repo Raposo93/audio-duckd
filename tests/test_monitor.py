@@ -122,11 +122,15 @@ def test_cli_monitor_recreates_capture_after_disconnect_and_never_uses_volume_po
     first, second = Mock(), Mock()
     first.levels.side_effect = BackendDisconnected("session lost")
     second.levels.return_value = {"status": "silent", "rms_dbfs": None, "streams": []}
+    old_activity, new_activity = Mock(), Mock()
+    new_activity.update.return_value = False
     stopped = Mock()
     stopped.is_set.side_effect = [False, False, False, False, True]
     with patch("sys.argv", ["audio-duckd", "--monitor-discord"]), \
          patch("audio_duckd.__main__.PulseBackend") as backends, \
          patch("audio_duckd.__main__.DiscordMonitor", side_effect=[first, second]), \
+         patch("audio_duckd.__main__.DiscordActivity",
+               side_effect=[old_activity, new_activity]), \
          patch("audio_duckd.__main__.DuckingPolicy") as policy, \
          patch("audio_duckd.__main__.Event", return_value=stopped):
         assert main() == 0
@@ -134,7 +138,9 @@ def test_cli_monitor_recreates_capture_after_disconnect_and_never_uses_volume_po
     assert backends.call_count == 2
     first.close.assert_called_once()
     second.close.assert_called_once()
-    assert '"status": "silent"' in capsys.readouterr().out
+    old_activity.update.assert_not_called()
+    new_activity.update.assert_called_once()
+    assert '"active": false' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("fails", [False, True])
