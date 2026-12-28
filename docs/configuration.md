@@ -33,10 +33,10 @@ backend de escritura.
 
 ### Contrato de parámetros de Discord
 
-Estos campos quedan validados y disponibles en `Config.discord` para los futuros
-módulos de medida de señal y detección. **Todavía no se mide señal de Discord ni
-se activa ducking por Discord**. Su presencia solo sirve para excluirlo de los
-objetivos. El sondeo actual de streams sigue siendo de 0,5 segundos.
+El medidor de Discord usa `sample_interval_seconds` como duración de la ventana
+RMS. Los umbrales y tiempos de transición quedan reservados para la detección
+de actividad. La presencia de Discord solo sirve para excluirlo de los objetivos
+en el modo normal.
 
 | Campo dentro de `discord` | Predeterminado | Unidad, semántica y validación |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ objetivos. El sondeo actual de streams sigue siendo de 0,5 segundos.
 | `deactivation_threshold_dbfs` | `-45.0` | Nivel RMS en dBFS; desactivar con nivel <= umbral durante `release_seconds`. Finito y <= umbral de activación. |
 | `attack_seconds` | `0.15` | Segundos continuos por encima del umbral de activación; finito y >= 0. |
 | `release_seconds` | `0.8` | Segundos continuos por debajo del umbral de desactivación; finito y >= 0. |
-| `sample_interval_seconds` | `0.05` | Periodo de medida RMS en segundos; finito y > 0. |
+| `sample_interval_seconds` | `0.05` | Duración de la ventana RMS en segundos; finito y > 0. Se redondea a tramas enteras a 48 kHz, con un mínimo de una trama. |
 
 El nivel será `20 * log10(RMS)` con amplitud normalizada a escala completa (1);
 el silencio representa nivel -infinito, pero los umbrales configurados deben ser

@@ -43,8 +43,8 @@ enumeración, sin reconectar ni modificar audio.
 
 Una conexión nueva crea un backend y una política nuevos, sin identidades ni
 originales de la sesión anterior. Se enumeran de nuevo reproducción y captura y se
-recalcula la actividad de Linphone. Se mantiene el sondeo: no hay suscripciones ni
-monitores de Discord en esta versión.
+recalcula la actividad de Linphone. Se mantiene el sondeo. En el modo de medición de Discord,
+los monitores y sus ventanas se recrean tras una reconexión.
 
 Si la conexión se pierde con originales guardados, el daemon **suspende todas las
 escrituras de volumen hasta su reinicio**, aunque termine la llamada, aparezcan
@@ -65,11 +65,11 @@ por sí misma los volúmenes anteriores.
 ## Parada del daemon
 
 SIGINT (Ctrl+C) y SIGTERM solicitan detener el sondeo y despiertan su espera.
-La operación síncrona de audio en curso debe regresar antes de iniciar la limpieza;
-no hay tareas en segundo plano ni monitores de audio en esta versión. Se realiza
-una pasada de restauración de los originales guardados, incluso si Linphone sigue
-presente, antes de cerrar la conexión al backend. Las señales repetidas mantienen
-la petición de parada sin interrumpir esa limpieza.
+La operación síncrona de audio en curso debe regresar antes de iniciar la limpieza.
+El modo normal realiza una pasada de restauración de los originales guardados,
+incluso si Linphone sigue presente. El modo de medición cierra sus capturas.
+Después se cierra la conexión al backend. Las señales repetidas mantienen la
+petición de parada sin interrumpir esa limpieza.
 
 Solo se restauran identidades y números de canales de la conexión actual que sigan
 coincidiendo, si las escrituras no están suspendidas. Un
@@ -88,6 +88,23 @@ al salir se enumeran las identidades pendientes. No hay reintentos adicionales d
 restauración al salir ni persistencia tras terminar el proceso. SIGKILL, una caída
 del proceso o un servidor inaccesible pueden impedir la limpieza: no se garantiza
 la recuperación en esos casos. Ver [diagnóstico y recuperación](operations.md#diagnóstico-y-recuperación).
+
+## Medición de Discord
+
+`--monitor-discord` sigue los streams de reproducción cuyos binarios coinciden
+con `applications.discord`. Cada captura se solicita por índice, con el monitor
+de la salida actual y las propiedades de PipeWire que deshabilitan la redirección
+a otro destino. Se revisan identidad y salida antes de abrir y se vuelven a enumerar
+los streams cada 0,5 s para retirar o recrear monitores. La reapertura en otra
+sesión empieza con ventanas nuevas. La API no ofrece una apertura condicional
+atómica frente a un cambio concurrente del índice.
+
+Se procesa PCM estéreo s16le a 48 kHz, en memoria. Cada lectura usa la última
+ventana completa disponible de cada stream. El RMS combina ambos canales y se
+expresa en dBFS. El nivel agregado es el máximo de los flujos con una ventana
+disponible en ese sondeo. Si solo se midió silencio, el agregado es `silent`.
+Los fallos siguen visibles por stream aunque otro stream aporte una lectura.
+El medidor mantiene sus estadísticas separadas de la política de volumen.
 
 ## Dependencia y compatibilidad
 

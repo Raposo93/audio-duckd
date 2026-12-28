@@ -10,11 +10,15 @@ from threading import Event
 from .backend import BackendDisconnected, BackendError, PulseBackend
 from .policy import DuckingPolicy
 from .config import ConfigError, load_config
+from .monitor import DiscordMonitor, POLL_SECONDS
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Attenuate target applications while Linphone streams exist")
-    parser.add_argument("--inspect", action="store_true", help="Print streams as JSON without modifying audio")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--inspect", action="store_true", help="Print streams as JSON without modifying audio")
+    modes.add_argument("--monitor-discord", action="store_true",
+                       help="Print Discord playback levels as JSON without changing volumes")
     parser.add_argument("--config", metavar="FILE", help="JSON configuration file")
     args = parser.parse_args()
     try:
@@ -27,6 +31,7 @@ def main() -> int:
     for signum in (signal.SIGINT, signal.SIGTERM):
         previous_handlers[signum] = signal.signal(signum, lambda *_: stopped.set())
     backend = None
+    monitor = None
     policy = None
     result = 0
     writes_suspended = False
@@ -35,17 +40,26 @@ def main() -> int:
             backend = PulseBackend(config)
             print(json.dumps([asdict(s) for s in backend.streams()], indent=2))
         else:
-            logging.info("audio-duckd started; polling every 0.5 s")
+            if args.monitor_discord:
+                logging.info("audio-duckd started; measuring Discord playback")
+            else:
+                logging.info("audio-duckd started; polling every 0.5 s")
             retry_delay = 0.5
             while not stopped.is_set():
                 try:
                     if backend is None:
                         backend = PulseBackend(config)
-                        policy = DuckingPolicy(backend, config, writes_suspended=writes_suspended)
+                        if args.monitor_discord:
+                            monitor = DiscordMonitor(backend)
+                        else:
+                            policy = DuckingPolicy(backend, config, writes_suspended=writes_suspended)
                         logging.info("Audio server connected; starting a new stream session")
                     if stopped.is_set():
                         break
-                    policy.refresh()
+                    if monitor is not None:
+                        print(json.dumps(monitor.levels(), allow_nan=False), flush=True)
+                    else:
+                        policy.refresh()
                 except BackendDisconnected as exc:
                     if policy is not None and policy.saved:
                         writes_suspended = True
@@ -56,6 +70,9 @@ def main() -> int:
                             list(policy.saved),
                         )
                     policy = None
+                    if monitor is not None:
+                        monitor.close()
+                        monitor = None
                     if backend is not None:
                         try:
                             backend.close()
@@ -68,7 +85,7 @@ def main() -> int:
                     retry_delay = min(retry_delay * 2, 5.0)
                     continue
                 retry_delay = 0.5
-                stopped.wait(0.5)
+                stopped.wait(POLL_SECONDS if monitor is not None else 0.5)
     except (BackendError, ImportError, OSError, RuntimeError) as exc:
         logging.error("Could not run audio-duckd: %s", exc)
         result = 1
@@ -88,12 +105,16 @@ def main() -> int:
                     result = 1
         finally:
             try:
-                if backend is not None:
-                    try:
-                        backend.close()
-                    except (BackendError, OSError, RuntimeError) as exc:
-                        logging.error("Could not close audio backend on exit: %s", exc)
-                        result = 1
+                try:
+                    if monitor is not None:
+                        monitor.close()
+                finally:
+                    if backend is not None:
+                        try:
+                            backend.close()
+                        except (BackendError, OSError, RuntimeError) as exc:
+                            logging.error("Could not close audio backend on exit: %s", exc)
+                            result = 1
             finally:
                 for signum, handler in previous_handlers.items():
                     signal.signal(signum, handler)

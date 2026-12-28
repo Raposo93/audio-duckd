@@ -28,6 +28,7 @@ existentes. No es necesario reescribirlas para ejecutar la suite con pytest.
 | `audio_duckd/__main__.py` | Argumentos, configuración, señales, sondeo, reconexión y cierre. |
 | `audio_duckd/config.py` | Configuración y validación sin acceso al audio. |
 | `audio_duckd/backend.py` | Adaptador de libpulse, representación de streams y guardas de escritura. |
+| `audio_duckd/monitor.py` | Captura directa de reproducción de Discord mediante libpulse y cálculo RMS. |
 | `audio_duckd/detection.py` | Identificación de actividad y objetivos a partir de streams. |
 | `audio_duckd/policy.py` | Guardado, atenuación proporcional, restauración y reintentos. |
 | `tests/` | Contratos y comportamiento con adaptadores simulados. |
@@ -76,10 +77,10 @@ La reconexión se prueba con sesiones simuladas, esperas deterministas, servidor
 ausente al arrancar, pérdida durante enumeración/escritura, índices reutilizados y
 suspensión de escrituras tras una interrupción con volúmenes en riesgo. El backend
 distingue desconexión de fallos de operaciones individuales; la política propaga
-la desconexión al coordinador. Cada conexión nueva es el límite para reinicializar
-los futuros monitores de Discord: deberán cerrarse antes de descartar el backend
-anterior y crearse de nuevo sobre el siguiente, sin compartir muestras ni identidades.
-No se añade todavía una API de monitores sin una implementación real.
+la desconexión al coordinador. El modo de medición cierra los monitores antes de
+descartar el backend anterior y los recrea sobre la conexión nueva. El adaptador
+de captura usa el contexto y las definiciones internas de la versión fijada de
+pulsectl. Al actualizarla, revisar esas llamadas y repetir la comprobación real.
 
 ## Criterio de validación
 

@@ -106,7 +106,9 @@ pruebas; no se debe dar por cerrado ese criterio solo con el backend simulado.
 
 ## Comprobación del aislamiento de Discord
 
-Pendiente de ejecutar para [#6](https://github.com/Raposo93/audio-duckd/issues/6).
+La prueba preliminar y las limitaciones observadas están en el
+[registro de #6](https://github.com/Raposo93/audio-duckd/issues/6#issuecomment-8149589360).
+Queda pendiente repetirla con el monitor implementado en [#6](https://github.com/Raposo93/audio-duckd/issues/6).
 Realizarla en una sesión de prueba con PipeWire, `pipewire-pulse`, Discord, Brave
 y Linphone. Registrar también la versión del gestor de sesión. El resultado
 determina si la captura directa es viable para el backend.
@@ -134,7 +136,7 @@ en la versión instalada, incluso si la apertura devuelve éxito.
      --property=node.dont-fallback=true --property=node.dont-reconnect=true \
      --property=node.dont-move=true |
      ffmpeg -hide_banner -loglevel warning -f s16le -ar 48000 -ac 2 -i pipe:0 \
-       -af 'asetnsamples=n=2400:p=0,astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-' \
+       -af 'asetnsamples=n=2400:p=0,astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-:direct=1' \
        -f null -
    ```
 
@@ -155,8 +157,21 @@ en la versión instalada, incluso si la apertura devuelve éxito.
 
 Una captura sin muestras no demuestra silencio. Registrar por separado la ausencia
 de muestras, el RMS con muestras silenciosas y los errores de apertura. Conservar
-solo niveles, versiones y observaciones. Hasta tener estos resultados, la elección
-del backend y cualquier cambio de enrutamiento quedan pendientes.
+solo niveles, versiones y observaciones.
+
+Para validar el monitor implementado, repetir los controles de enlaces, señal,
+movimiento y desaparición con este comando en lugar de la tubería:
+
+```sh
+.venv/bin/python -m audio_duckd --monitor-discord
+```
+
+Cada línea JSON incluye `status`, `rms_dbfs` y `streams`. Cada stream indica
+identidad y salida. `measured` da un nivel numérico, `silent` representa −∞,
+`no_samples` indica que no se completó una ventana y `error` incluye el motivo
+en el stream afectado. Los tres últimos estados llevan `rms_dbfs: null`.
+Comprobar el agregado con varias reproducciones de Discord y usar Ctrl+C para
+verificar que se retiran los monitores sin interrumpir la escucha.
 
 ## Registro de resultados
 
