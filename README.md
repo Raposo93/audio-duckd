@@ -7,8 +7,8 @@ volumen original de cada canal de cada stream. No escribe volumen ni mute de
 las aplicaciones seleccionadas como Linphone o Discord, ni modifica ningún mute.
 
 **Estado:** el ciclo de vida real de Linphone sigue pendiente de verificación.
-Discord está excluido de los objetivos, pero todavía no activa la atenuación ni
-se mide su señal. Sus parámetros de señal solo definen un contrato futuro.
+Discord está excluido de los objetivos. Su reproducción se puede medir por separado
+con `--monitor-discord`. La atenuación sigue dependiendo de Linphone.
 
 ## Arranque manual
 
@@ -60,7 +60,7 @@ Comprobación local sin servidor de audio, tras instalar las
 ## Documentación
 
 - [Comportamiento, invariantes y límites](docs/behavior.md).
-- [Configuración y contrato futuro de Discord](docs/configuration.md).
+- [Configuración y parámetros de Discord](docs/configuration.md).
 - [Desarrollo, arquitectura y pruebas](docs/development.md).
 - [Operación, recuperación y pruebas reales](docs/operations.md).
 - [Instrucciones de trabajo para agentes](AGENTS.md).
