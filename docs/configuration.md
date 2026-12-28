@@ -35,7 +35,7 @@ backend de escritura.
 
 El medidor de Discord usa `sample_interval_seconds` como duración de la ventana
 RMS. Los umbrales y tiempos de transición determinan el campo `active` en
-`--monitor-discord`. La atenuación del modo normal sigue dependiendo de Linphone.
+`--monitor-discord` y la causa de Discord en el modo normal.
 
 | Campo dentro de `discord` | Predeterminado | Unidad, semántica y validación |
 | --- | --- | --- |

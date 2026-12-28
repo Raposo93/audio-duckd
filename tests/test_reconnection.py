@@ -36,10 +36,13 @@ class SessionBackend:
         self.closed = True
 
 
-def run_sessions(attempts, on_wait):
+def run_sessions(attempts, on_wait, *, monitor=None, tick=0.5):
     stopped = Event()
     factory = Mock(side_effect=attempts)
     waits = []
+    if monitor is None:
+        monitor = Mock()
+        monitor.levels.side_effect = lambda: {"streams": []}
 
     def wait(seconds):
         waits.append(seconds)
@@ -48,6 +51,8 @@ def run_sessions(attempts, on_wait):
 
     with patch("sys.argv", ["audio-duckd"]), \
          patch("audio_duckd.__main__.PulseBackend", factory), \
+         patch("audio_duckd.__main__.DiscordMonitor", return_value=monitor), \
+         patch("audio_duckd.__main__.monotonic", side_effect=lambda: len(waits) * tick), \
          patch("audio_duckd.__main__.signal.signal"), \
          patch("audio_duckd.__main__.Event", return_value=stopped), \
          patch.object(stopped, "wait", side_effect=wait):
@@ -89,7 +94,7 @@ def test_reconnection_enumerates_fresh_streams_and_recalculates_linphone_activit
     assert first.writes == []
     assert second.writes == [(replacement.identity, (0.3 * 0.2, 0.2 * 0.2)),
                              (replacement.identity, replacement.volumes)]
-    assert waits == [0.5, 0.5, 0.5]
+    assert waits == [0.05, 0.5, 0.05]
 
 
 def test_successful_poll_resets_retry_delay():
@@ -107,7 +112,7 @@ def test_successful_poll_resets_retry_delay():
     ], advance)
     assert result == 0
     assert count == 4
-    assert waits == [0.5, 1.0, 0.5, 0.5, 0.5]
+    assert waits == [0.5, 1.0, 0.05, 0.5, 0.05]
     assert first.closed and second.closed
 
 
@@ -252,3 +257,22 @@ def test_stop_requested_during_connection_does_not_attenuate():
         assert main() == 0
     assert backend.closed
     assert backend.writes == []
+
+
+def test_daemon_applies_discord_transitions_between_regular_volume_polls():
+    target = Stream(1, "playback", "brave", 101, "42", (0.8, 0.6))
+    discord = Stream(2, "playback", "Discord", 102, "43", (1.0,))
+    backend = SessionBackend(target, discord)
+    monitor = Mock()
+    voice = {"identity": discord.identity, "sink": 1, "status": "measured", "rms_dbfs": -20}
+    monitor.levels.side_effect = [{"streams": [voice]}] * 4
+
+    def stop_after_attack(event, waits):
+        if len(waits) == 4:
+            assert backend.writes == [(target.identity, (0.8 * 0.2, 0.6 * 0.2))]
+            event.set()
+
+    result, _, _ = run_sessions([backend], stop_after_attack, monitor=monitor, tick=0.05)
+    assert result == 0
+    assert backend.writes[-1] == (target.identity, target.volumes)
+    monitor.close.assert_called_once()

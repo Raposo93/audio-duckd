@@ -3,7 +3,7 @@
 from dataclasses import replace
 import signal
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -54,8 +54,14 @@ def run_daemon():
             handlers[sig] = handler
             return old
 
+        monitor = Mock()
+        monitor.levels.return_value = {"streams": []}
+        now = 0.0
+
         def wait(timeout):
-            assert timeout == 0.5
+            nonlocal now
+            assert timeout == 0.05
+            now += 0.5
             if on_wait is not None:
                 on_wait()
             if not deliver_signal:
@@ -67,6 +73,8 @@ def run_daemon():
 
         with patch("sys.argv", ["audio-duckd", *(["--inspect"] if inspect else [])]), \
              patch("audio_duckd.__main__.PulseBackend", return_value=backend), \
+             patch("audio_duckd.__main__.DiscordMonitor", return_value=monitor), \
+             patch("audio_duckd.__main__.monotonic", side_effect=lambda: now), \
              patch("audio_duckd.__main__.signal.signal", side_effect=install), \
              patch("audio_duckd.__main__.Event", return_value=stopped), \
              patch.object(stopped, "wait", side_effect=wait):

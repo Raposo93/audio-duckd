@@ -51,7 +51,7 @@ Preserve these invariants unless an explicit requirement changes the contract:
   after SIGKILL or loss of the audio server.
 
 The current Linphone trigger is stream presence, not SIP state or signal level.
-Discord signal parameters are a future contract, not implemented detection.
+Discord activity uses measured RMS and hysteresis. Both causes feed one volume policy.
 Automated fakes cannot establish real application stream lifecycle behavior.
 
 ## Working method and validation

@@ -125,7 +125,7 @@ def test_cli_monitor_recreates_capture_after_disconnect_and_never_uses_volume_po
     old_activity, new_activity = Mock(), Mock()
     new_activity.update.return_value = False
     stopped = Mock()
-    stopped.is_set.side_effect = [False, False, False, False, True]
+    stopped.is_set.side_effect = [False] * 6 + [True]
     with patch("sys.argv", ["audio-duckd", "--monitor-discord"]), \
          patch("audio_duckd.__main__.PulseBackend") as backends, \
          patch("audio_duckd.__main__.DiscordMonitor", side_effect=[first, second]), \
