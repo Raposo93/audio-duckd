@@ -6,8 +6,10 @@ import json
 import logging
 import signal
 from threading import Event
+from time import monotonic
 
 from .backend import BackendDisconnected, BackendError, PulseBackend
+from .detection import DiscordActivity
 from .policy import DuckingPolicy
 from .config import ConfigError, load_config
 from .monitor import DiscordMonitor, POLL_SECONDS
@@ -18,7 +20,7 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--inspect", action="store_true", help="Print streams as JSON without modifying audio")
     modes.add_argument("--monitor-discord", action="store_true",
-                       help="Print Discord playback levels as JSON without changing volumes")
+                       help="Print Discord playback levels and activity without changing volumes")
     parser.add_argument("--config", metavar="FILE", help="JSON configuration file")
     args = parser.parse_args()
     try:
@@ -51,13 +53,16 @@ def main() -> int:
                         backend = PulseBackend(config)
                         if args.monitor_discord:
                             monitor = DiscordMonitor(backend)
+                            activity = DiscordActivity(config.discord)
                         else:
                             policy = DuckingPolicy(backend, config, writes_suspended=writes_suspended)
                         logging.info("Audio server connected; starting a new stream session")
                     if stopped.is_set():
                         break
                     if monitor is not None:
-                        print(json.dumps(monitor.levels(), allow_nan=False), flush=True)
+                        levels = monitor.levels()
+                        levels["active"] = activity.update(levels["streams"], monotonic())
+                        print(json.dumps(levels, allow_nan=False), flush=True)
                     else:
                         policy.refresh()
                 except BackendDisconnected as exc:

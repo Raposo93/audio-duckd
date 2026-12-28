@@ -173,6 +173,21 @@ en el stream afectado. Los tres últimos estados llevan `rms_dbfs: null`.
 Comprobar el agregado con varias reproducciones de Discord y usar Ctrl+C para
 verificar que se retiran los monitores sin interrumpir la escucha.
 
+## Comprobación real de actividad de Discord
+
+Pendiente para [#7](https://github.com/Raposo93/audio-duckd/issues/7).
+En `--monitor-discord`, observar `active` junto a los niveles y estados por
+flujo. Con los parámetros efectivos anotados, comprobar que el ruido de fondo
+y los picos breves dejan `active` en `false`. La voz sostenida debe activarlo
+tras el ataque y las pausas breves entre palabras deben conservarlo.
+
+Durante voz remota sostenida, probar por separado silenciar el micrófono propio
+y ensordecer Discord. Registrar si la reproducción medida cambia con cada
+control. Cuando cese, comprobar que la actividad se libera tras la espera
+configurada, teniendo en cuenta la caducidad de lecturas si dejan de llegar
+muestras. Repetir al cerrar el último flujo y guardar solo el JSON y las
+observaciones. El modo de medición únicamente observa estos controles.
+
 ## Registro de resultados
 
 Registrar fecha con zona horaria, commit y cambios locales, versiones, configuración

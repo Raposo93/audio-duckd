@@ -106,6 +106,23 @@ disponible en ese sondeo. Si solo se midió silencio, el agregado es `silent`.
 Los fallos siguen visibles por stream aunque otro stream aporte una lectura.
 El medidor mantiene sus estadísticas separadas de la política de volumen.
 
+El campo `active` aplica los umbrales y tiempos de la
+[configuración de Discord](configuration.md#contrato-de-parámetros-de-discord).
+El detector conserva la última ventana de cada identidad y salida durante tres
+intervalos de medida, con un mínimo de 150 ms, a partir de cuando la lee. Así,
+`no_samples` entre dos ventanas no equivale a silencio. Para completar un
+ataque o una liberación por nivel hace falta una ventana nueva que confirme la
+transición. Una ventana por encima del umbral de liberación mantiene la actividad
+aunque otro flujo esté en silencio.
+
+Si todos los flujos desaparecen, o faltan lecturas vigentes y ninguna de las
+disponibles mantiene la actividad, empieza una espera de liberación por pérdida
+de señal. Un error invalida la lectura de ese flujo de inmediato. Esta espera es
+independiente de la espera por silencio medido. Al cambiar las identidades o
+salidas se reinician los temporizadores basados en el nivel. Al reconectar se
+reinicia todo el detector. Las notificaciones y la música también pueden activar
+el umbral, que mide nivel de audio y no distingue voces.
+
 ## Dependencia y compatibilidad
 
 Se fija **pulsectl==24.12.0**, una interfaz síncrona de `libpulse` con listas de
