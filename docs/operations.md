@@ -203,6 +203,47 @@ causa sigue activa. Comprobar que Linphone y Discord conservan su volumen y mute
 Los mensajes `Ducking activity` indican las causas observadas y la decisión
 combinada. Registrar el efecto audible con los parámetros predeterminados.
 
+## Calibración de Discord
+
+En una llamada de prueba con otra persona, usar la salida y el volumen de Discord
+habituales. Dejar parado el daemon para que la prueba se oiga sin atenuación.
+El comando usa el selector de Discord y la duración de ventana de la configuración
+indicada. Omitir `--config` para usar los valores predeterminados.
+
+```sh
+.venv/bin/python -m audio_duckd --calibrate-discord 15 --config config.json
+```
+
+Indicar entre 5 y 60 segundos por fase. Cada fase avisa con 3 segundos de
+antelación. En la primera, mantener la llamada abierta y pedir silencio al
+interlocutor. En la segunda, pedirle que hable a su volumen habitual de forma
+sostenida. Se muestran niveles RMS agregados en dBFS y se resume el rango y
+la mediana de cada fase. Las ventanas sin muestras se excluyen y el silencio
+digital cuenta como una ventana válida.
+
+La sugerencia requiere al menos cinco lecturas y la mitad de las esperadas en
+cada fase, sin errores de captura. Compara el percentil 95 del fondo con el
+percentil 20 del habla y requiere al menos 6 dB de separación. Si el primer
+percentil indica silencio digital, se usa −90 dBFS como referencia para el cálculo.
+Los dos umbrales sugeridos quedan entre esas referencias, con el de activación
+por encima del de desactivación.
+
+Copiar los valores sugeridos al objeto `discord` de un archivo JSON, conservando
+las demás opciones. Consultar el [contrato de configuración](configuration.md).
+Si se partió de los valores predeterminados, copiar `config.example.json` como
+punto de partida. La herramienta solo imprime niveles y sugerencias. Procesa
+el audio en memoria y deja la configuración y los volúmenes intactos.
+
+El efecto del control de volumen de Discord depende del punto de captura y la
+configuración de audio. Comparar el RMS con voz sostenida antes y después de un
+cambio de volumen. Repetir la calibración a su ajuste habitual si cambia el RMS.
+
+Para la aceptación real de [#9](https://github.com/Raposo93/audio-duckd/issues/9),
+ejecutar `--monitor-discord --config config.json` con los valores guardados.
+Comprobar que `active` se activa con habla sostenida y se libera tras el silencio
+configurado. Registrar también una fase sin reproducción de Discord para
+comprobar que el calibrador se abstiene. Esta validación sigue pendiente.
+
 ## Registro de resultados
 
 Registrar fecha con zona horaria, commit y cambios locales, versiones, configuración

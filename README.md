@@ -9,6 +9,8 @@ las aplicaciones seleccionadas como Linphone o Discord, ni modifica ningún mute
 **Estado:** el ciclo de vida real de Linphone sigue pendiente de verificación.
 Discord está excluido de los objetivos. Su reproducción se puede medir por separado
 con `--monitor-discord`. La atenuación combinada está pendiente de comprobación real.
+Para ajustar los umbrales a una conversación real, seguir la
+[calibración de Discord](docs/operations.md#calibración-de-discord).
 
 ## Arranque manual
 
