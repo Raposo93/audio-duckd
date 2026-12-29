@@ -1,8 +1,11 @@
+import json
 from unittest.mock import Mock, patch
 
 import pytest
 
 from audio_duckd.__main__ import main
+from audio_duckd.calibration import suggest_thresholds
+from audio_duckd.config import DiscordConfig
 
 
 def reading(status, level=None, *, has_stream=True):
@@ -13,8 +16,8 @@ def reading(status, level=None, *, has_stream=True):
 @pytest.mark.parametrize("background,speech,expected", [
     (reading("measured", -60), reading("measured", -24), '"activation_threshold_dbfs": -36.0'),
     (reading("silent"), reading("measured", -30), '"activation_threshold_dbfs": -50.0'),
-    (reading("measured", -35), reading("measured", -32), "No threshold recommendation"),
-    (reading("silent"), reading("silent"), "No threshold recommendation"),
+    (reading("measured", -35), reading("measured", -32), "no speech windows are sufficiently above"),
+    (reading("silent"), reading("silent"), "digital silence 100.0%"),
     (reading("no_samples", has_stream=False), reading("measured", -30), "no Discord playback streams"),
     (reading("no_samples"), reading("measured", -30), "no complete RMS windows"),
     (reading("error"), reading("measured", -30), "capture errors observed"),
@@ -46,6 +49,7 @@ def test_calibration_cli_uses_bounded_capture_and_never_writes(
     output = capsys.readouterr().out
     assert expected in output
     if not expected.startswith('"activation'):
+        assert "No threshold recommendation" in output
         assert '"activation_threshold_dbfs"' not in output
     backend.set_volume.assert_not_called()
     monitor.close.assert_called_once()
@@ -93,3 +97,36 @@ def test_sparse_or_cancelled_capture_does_not_recommend_thresholds(cancel, capsy
         assert "readings are required" in output
     monitor.close.assert_called_once()
     backend.close.assert_called_once()
+
+
+@pytest.mark.parametrize("count,silent,residual,voice_floor,peak", [
+    (151, 85, 25, -44.4, -22.8),
+    (154, 38, 38, -44.4, -20.9),
+])
+def test_speech_estimate_tolerates_pauses_like_the_recorded_sessions(
+    count, silent, residual, voice_floor, peak, capsys,
+):
+    # Representative counts and levels, rather than a reconstruction of the captures.
+    silence = float("-inf")
+    background = [silence] * (count - 5) + [-100] * 5
+    useful = [voice_floor] * (count - silent - residual - 1) + [peak]
+    speech = [silence] * silent + [-100] * residual + useful
+    assert suggest_thresholds(background, speech, capture_valid=True)
+    output = capsys.readouterr().out
+    assert f"{len(useful)}/{count} useful windows" in output
+    values = json.loads("{" + "\n".join(line.strip() for line in output.splitlines()
+                                         if line.startswith('  "')) + "}")
+    config = DiscordConfig(**values)
+    assert config.activation_threshold_dbfs == -59.6
+    assert config.deactivation_threshold_dbfs == -74.8
+
+
+@pytest.mark.parametrize("total,peaks", [(154, 1), (154, 23), (20, 4)])
+def test_isolated_peaks_and_insufficient_useful_speech_are_rejected(total, peaks, capsys):
+    background = [-60] * total
+    speech = [-56] * (total - peaks) + [-20] * peaks
+    assert not suggest_thresholds(background, speech, capture_valid=True)
+    output = capsys.readouterr().out
+    assert f"{peaks}/{total} useful windows" in output
+    assert "useful speech windows required" in output
+    assert '"activation_threshold_dbfs"' not in output
