@@ -130,3 +130,57 @@ def test_isolated_peaks_and_insufficient_useful_speech_are_rejected(total, peaks
     assert f"{peaks}/{total} useful windows" in output
     assert "useful speech windows required" in output
     assert '"activation_threshold_dbfs"' not in output
+
+
+@pytest.mark.parametrize("background_count,speech_count,emit_error,expected", [
+    (149, 150, False, True),
+    (120, 120, False, True),
+    (119, 120, False, False),
+    (120, 119, False, False),
+    (35, 40, False, False),
+    (149, 150, True, False),
+])
+def test_capture_coverage_with_interleaved_missing_windows(
+    background_count, speech_count, emit_error, expected, capsys,
+):
+    from audio_duckd.calibration import calibrate
+
+    now = 0.0
+    stopped = Mock()
+    stopped.is_set.return_value = False
+
+    def wait(seconds):
+        nonlocal now
+        now += seconds
+
+    stopped.wait.side_effect = wait
+    # Cover every other poll, with an occasional missed or early window.
+    background = dict(zip(range(0, 300, 2), [reading("silent")] * background_count))
+    if 20 in background:
+        background[21] = background.pop(20)
+    speech = dict(zip(range(0, 300, 2), [reading("measured", -37.2)] * speech_count))
+    for slot in list(speech)[-14:]:
+        speech[slot] = reading("silent") if slot % 8 == 0 else reading("measured", -100)
+    if emit_error:
+        background[25] = reading("error")
+
+    def get_levels():
+        if 3 <= now < 18:
+            return background.get(round((now - 3) / 0.05), reading("no_samples"))
+        if 21 <= now < 36:
+            return speech.get(round((now - 21) / 0.05), reading("no_samples"))
+        return reading("no_samples")
+
+    monitor = Mock()
+    monitor.levels.side_effect = get_levels
+    with patch("audio_duckd.calibration.monotonic", side_effect=lambda: now):
+        assert calibrate(monitor, stopped, 15, 0.05)
+    output = capsys.readouterr().out
+    assert f"Background: {background_count} readings" in output
+    assert f"Speech: {speech_count} readings" in output
+    assert f"Speech: {speech_count - 14}/{speech_count} useful windows" in output
+    assert ('"activation_threshold_dbfs"' in output) is expected
+    if not expected and not emit_error:
+        assert "at least 120 readings are required" in output
+    if emit_error:
+        assert "capture errors observed" in output
