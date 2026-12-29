@@ -1,5 +1,6 @@
 from dataclasses import replace
 import unittest
+import pytest
 
 from audio_duckd.backend import BackendDisconnected, BackendError, Stream
 from audio_duckd.policy import DuckingPolicy
@@ -248,3 +249,34 @@ class PolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize("first,ending", [
+    ("linphone", "linphone"), ("linphone", "discord"),
+    ("discord", "linphone"), ("discord", "discord"),
+])
+def test_combined_causes_use_one_attenuation_and_restore_after_last(first, ending, caplog):
+    brave = stream(1, "brave", (0.8, 0.6))
+    phone = replace(stream(2, "linphone"), direction="capture", mute=True, corked=True)
+    discord = stream(3, "Discord")
+    backend = FakeBackend(brave, discord)
+    policy = DuckingPolicy(backend)
+    caplog.set_level("INFO", logger="audio_duckd.policy")
+
+    def refresh(linphone, discord_active):
+        targets = [s for s in backend.items if s.binary != "linphone"]
+        backend.items = [*targets, phone] if linphone else targets
+        for _ in range(3):
+            policy.refresh(discord_active=discord_active)
+
+    refresh(False, False)
+    assert backend.writes == []
+    refresh(first == "linphone", first == "discord")
+    refresh(True, True)
+    refresh(ending != "linphone", ending != "discord")
+    assert backend.writes == [("brave", 1, (0.8 * 0.2, 0.6 * 0.2))]
+    refresh(False, False)
+    assert backend.writes[-1] == ("brave", 1, brave.volumes)
+    assert len(backend.writes) == 2
+    assert sum("Ducking activity:" in record.message for record in caplog.records) == 4
+    assert sum("ducking=True" in record.message for record in caplog.records) == 3

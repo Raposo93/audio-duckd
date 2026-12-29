@@ -1,14 +1,14 @@
 # audio-duckd
 
 Daemon Python para atenuar los streams de reproducción de las aplicaciones objetivo
-(Brave por defecto) mientras exista algún stream de Linphone. Aplica un
-**factor proporcional de 0,2** por defecto: un volumen del 10 % pasa al 2 %. Al desaparecer el último, restaura el
+(Brave por defecto) mientras Linphone o Discord estén activos. Aplica un
+**factor proporcional de 0,2** por defecto: un volumen del 10 % pasa al 2 %. Al terminar la última actividad, restaura el
 volumen original de cada canal de cada stream. No escribe volumen ni mute de
 las aplicaciones seleccionadas como Linphone o Discord, ni modifica ningún mute.
 
 **Estado:** el ciclo de vida real de Linphone sigue pendiente de verificación.
 Discord está excluido de los objetivos. Su reproducción se puede medir por separado
-con `--monitor-discord`. La atenuación sigue dependiendo de Linphone.
+con `--monitor-discord`. La atenuación combinada está pendiente de comprobación real.
 
 ## Arranque manual
 

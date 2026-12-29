@@ -17,6 +17,7 @@ class DuckingPolicy:
         self.config = config if config is not None else Config()
         self.saved: dict[tuple, tuple[float, ...]] = {}
         self.writes_suspended = writes_suspended
+        self.causes = (False, False)
 
     def _write(self, stream: Stream, volumes: tuple[float, ...], *, restoring: bool = False) -> bool:
         try:
@@ -29,12 +30,17 @@ class DuckingPolicy:
             return False
         return True
 
-    def refresh(self, *, restoring: bool = False) -> None:
+    def refresh(self, *, discord_active: bool = False, restoring: bool = False) -> None:
         streams = self.backend.streams()
         targets = {s.identity: s for s in target_playback(streams, self.config)}
         # Do not transfer a disappeared stream volume to a new stream.
         self.saved = {key: value for key, value in self.saved.items() if key in targets}
-        active = not restoring and linphone_active(streams, self.config)
+        causes = (False, False) if restoring else (linphone_active(streams, self.config), discord_active)
+        active = any(causes) and not self.writes_suspended
+        if causes != self.causes:
+            log.info("Ducking activity: linphone=%s discord=%s ducking=%s",
+                     *causes, active)
+            self.causes = causes
         if self.writes_suspended:
             return
         if active:
@@ -54,7 +60,7 @@ class DuckingPolicy:
                     raise
                 if changed:
                     if key not in self.saved:
-                        log.info("Linphone active: target id=%s, factor=%s",
+                        log.info("Attenuated target id=%s, factor=%s",
                                  stream.index, self.config.attenuation_factor)
                     self.saved[key] = original
         else:

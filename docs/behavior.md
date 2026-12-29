@@ -1,7 +1,13 @@
 # Comportamiento y límites
 
-- El bucle sondea cada
-  0,5 segundos, sin callbacks que escriban dentro del bucle de eventos de libpulse.
+- El modo normal comprueba Linphone y los volúmenes de los objetivos cada 0,5 s
+  y también cuando cambia la actividad de Discord. El medidor procesa Discord
+  cada 50 ms. Las escrituras se hacen fuera de los callbacks de libpulse.
+- Una sola política atenúa mientras Linphone o Discord estén activos. Si ambas
+  causas coinciden, se conserva un solo original y se aplica el mismo factor.
+  Al terminar una causa, se mantiene la atenuación si la otra sigue activa.
+  Al terminar ambas se restauran los originales. Se registran los cambios de
+  causa y de decisión, sin registrar cada muestra.
 - Se compara `application.process.binary` con los selectores configurados,
   retirando únicamente el sufijo ` (deleted)`. Si la distribución usa
   otro nombre, se debe comprobar con `--inspect` antes de adaptar la detección.
@@ -43,8 +49,8 @@ enumeración, sin reconectar ni modificar audio.
 
 Una conexión nueva crea un backend y una política nuevos, sin identidades ni
 originales de la sesión anterior. Se enumeran de nuevo reproducción y captura y se
-recalcula la actividad de Linphone. Se mantiene el sondeo. En el modo de medición de Discord,
-los monitores y sus ventanas se recrean tras una reconexión.
+recalcula la actividad de Linphone. Los monitores, ventanas y estado de Discord
+se recrean tras una reconexión.
 
 Si la conexión se pierde con originales guardados, el daemon **suspende todas las
 escrituras de volumen hasta su reinicio**, aunque termine la llamada, aparezcan
@@ -67,7 +73,7 @@ por sí misma los volúmenes anteriores.
 SIGINT (Ctrl+C) y SIGTERM solicitan detener el sondeo y despiertan su espera.
 La operación síncrona de audio en curso debe regresar antes de iniciar la limpieza.
 El modo normal realiza una pasada de restauración de los originales guardados,
-incluso si Linphone sigue presente. El modo de medición cierra sus capturas.
+incluso si alguna causa sigue activa. El modo de medición cierra sus capturas.
 Después se cierra la conexión al backend. Las señales repetidas mantienen la
 petición de parada sin interrumpir esa limpieza.
 

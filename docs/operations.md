@@ -188,6 +188,21 @@ configurada, teniendo en cuenta la caducidad de lecturas si dejan de llegar
 muestras. Repetir al cerrar el último flujo y guardar solo el JSON y las
 observaciones. El modo de medición únicamente observa estos controles.
 
+## Comprobación real de atenuación combinada
+
+Pendiente para [#8](https://github.com/Raposo93/audio-duckd/issues/8). En el modo
+normal, anotar los volúmenes por canal de Brave, Linphone y Discord con
+`--inspect`. Probar primero cada causa por separado. Repetir con ambas causas
+activas, en ambos órdenes de entrada y de salida. Verificar que Brave recibe
+un solo factor, queda atenuado cuando termina la primera causa y recupera su
+volumen al terminar la segunda. Con ambos flujos activos, abrir una nueva
+reproducción de Brave y verificar que se atenúa y restaura por separado.
+
+Silenciar el micrófono de Linphone con su flujo presente y comprobar que la
+causa sigue activa. Comprobar que Linphone y Discord conservan su volumen y mute.
+Los mensajes `Ducking activity` indican las causas observadas y la decisión
+combinada. Registrar el efecto audible con los parámetros predeterminados.
+
 ## Registro de resultados
 
 Registrar fecha con zona horaria, commit y cambios locales, versiones, configuración

@@ -16,7 +16,7 @@ from .monitor import DiscordMonitor, POLL_SECONDS
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Attenuate target applications while Linphone streams exist")
+    parser = argparse.ArgumentParser(description="Attenuate target playback during Linphone or Discord activity")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--inspect", action="store_true", help="Print streams as JSON without modifying audio")
     modes.add_argument("--monitor-discord", action="store_true",
@@ -45,26 +45,33 @@ def main() -> int:
             if args.monitor_discord:
                 logging.info("audio-duckd started; measuring Discord playback")
             else:
-                logging.info("audio-duckd started; polling every 0.5 s")
+                logging.info("audio-duckd started; watching Linphone and Discord")
             retry_delay = 0.5
             while not stopped.is_set():
                 try:
                     if backend is None:
                         backend = PulseBackend(config)
-                        if args.monitor_discord:
-                            monitor = DiscordMonitor(backend)
-                            activity = DiscordActivity(config.discord)
-                        else:
+                        if stopped.is_set():
+                            break
+                        monitor = DiscordMonitor(backend)
+                        activity = DiscordActivity(config.discord)
+                        next_refresh = 0.0
+                        previous_discord = False
+                        if not args.monitor_discord:
                             policy = DuckingPolicy(backend, config, writes_suspended=writes_suspended)
                         logging.info("Audio server connected; starting a new stream session")
                     if stopped.is_set():
                         break
-                    if monitor is not None:
-                        levels = monitor.levels()
-                        levels["active"] = activity.update(levels["streams"], monotonic())
+                    levels = monitor.levels()
+                    now = monotonic()
+                    discord_active = activity.update(levels["streams"], now)
+                    if args.monitor_discord:
+                        levels["active"] = discord_active
                         print(json.dumps(levels, allow_nan=False), flush=True)
-                    else:
-                        policy.refresh()
+                    elif now >= next_refresh or discord_active != previous_discord:
+                        policy.refresh(discord_active=discord_active)
+                        next_refresh = now + 0.5
+                        previous_discord = discord_active
                 except BackendDisconnected as exc:
                     if policy is not None and policy.saved:
                         writes_suspended = True
@@ -90,7 +97,7 @@ def main() -> int:
                     retry_delay = min(retry_delay * 2, 5.0)
                     continue
                 retry_delay = 0.5
-                stopped.wait(POLL_SECONDS if monitor is not None else 0.5)
+                stopped.wait(POLL_SECONDS)
     except (BackendError, ImportError, OSError, RuntimeError) as exc:
         logging.error("Could not run audio-duckd: %s", exc)
         result = 1
