@@ -8,6 +8,7 @@ from .monitor import POLL_SECONDS
 MIN_SEPARATION_DB = 6.0
 MIN_USEFUL_WINDOWS = 5
 MIN_USEFUL_PERCENT = 15
+MIN_CAPTURE_COVERAGE = 0.4
 
 
 def percentile(sorted_levels, fraction):
@@ -66,8 +67,8 @@ def calibrate(monitor, stopped, seconds, sample_interval):
         ("Background", "Keep the Discord call open and ask others to stay silent."),
         ("Speech", "Ask the other person to speak naturally at a normal level."),
     ]
-    # Require at least half the expected readings, and enough for percentiles.
-    minimum = max(5, ceil(seconds * 0.5 / max(sample_interval, POLL_SECONDS)))
+    # Allow for occasional missed windows when capture and polling alternate.
+    minimum = max(5, ceil(seconds * MIN_CAPTURE_COVERAGE / max(sample_interval, POLL_SECONDS)))
     results = []
     valid = True
     for phase, instruction in phases:

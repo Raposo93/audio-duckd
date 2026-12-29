@@ -313,8 +313,15 @@ pausas naturales. Se muestran niveles RMS agregados en dBFS y se resume el rango
 la mediana y el porcentaje de silencio digital de cada fase. Las ventanas sin
 muestras se excluyen y el silencio digital cuenta para la cobertura.
 
-La sugerencia requiere al menos cinco lecturas y la mitad de las esperadas en
-cada fase, sin errores de captura. La referencia de fondo es su percentil 95.
+La sugerencia requiere al menos cinco lecturas y el 40 % de las esperadas en
+cada fase, redondeado hacia arriba, sin errores de captura. Las lecturas
+esperadas se calculan dividiendo la duración de la fase por el mayor de dos
+intervalos: la ventana RMS configurada y el sondeo de 50 ms. Con los valores
+predeterminados, el mínimo para una fase de 15 s es de 120 lecturas. El 40 %
+deja margen para variaciones de cadencia cuando se alternan ventanas válidas y
+`no_samples`. El requisito de señal útil se aplica por separado.
+
+La referencia de fondo es su percentil 95.
 Si este indica silencio digital, se usa −90 dBFS como referencia práctica.
 Una ventana de habla es útil si su nivel es finito y supera la referencia de
 fondo en al menos 6 dB. Se muestra cuántas ventanas cumplen ese criterio.
