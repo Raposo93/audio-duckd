@@ -1,8 +1,9 @@
 # Comportamiento y límites
 
 - El modo normal comprueba Linphone y los volúmenes de los objetivos cada 0,5 s
-  y también cuando cambia la actividad de Discord. El medidor procesa Discord
-  cada 50 ms. Las escrituras se hacen fuera de los callbacks de libpulse.
+  y también cuando cambia la actividad de Discord. Durante una rampa, vuelve
+  a comprobar las causas y aplica los pasos en el sondeo de 50 ms del medidor
+  de Discord. Las escrituras se hacen fuera de los callbacks de libpulse.
 - Una sola política atenúa mientras Linphone o Discord estén activos. Si ambas
   causas coinciden, se conserva un solo original y se aplica el mismo factor.
   Al terminar una causa, se mantiene la atenuación si la otra sigue activa.
@@ -16,11 +17,13 @@
   También pueden activarlo un timbre o una prueba de audio. No es detección SIP.
   Si Linphone mantiene streams en reposo, o elimina todos al silenciar, esta
   aproximación no cumple el ciclo esperado: debe verificarse en el equipo real.
-- Cada stream objetivo nuevo se atenúa aunque aparezca durante la llamada. Los
-  cambios manuales durante ella vuelven al original multiplicado por el factor
-  en el siguiente sondeo; al salir se recupera el volumen anterior a la llamada.
+- Cada stream objetivo nuevo inicia su propia rampa si ya hay una causa activa.
+  Los cambios manuales durante el ducking vuelven al original multiplicado por
+  el factor vigente en el siguiente sondeo. Al salir se recupera el volumen
+  anterior a la atenuación.
   El original se guarda una sola vez: los sondeos no acumulan la atenuación. Se
   conserva el balance por canal durante la atenuación y al restaurar.
+
 - Se descartan volúmenes de streams desaparecidos. No se transfiere un volumen
   guardado a un stream nuevo. La identidad incluye dirección, índice, cliente,
   PID y binario; antes de escribir se vuelve a comprobar. La API no proporciona
@@ -35,6 +38,16 @@
   Un fallo al enumerar mientras la conexión sigue activa termina con código 1 e
   intenta restaurar. No hay persistencia: SIGKILL, caída del servidor o del proceso
   pueden impedir restaurar el volumen. Comprobar Brave manualmente en esos casos.
+
+## Rampas de volumen
+
+Las [duraciones configurables](configuration.md) determinan una interpolación
+lineal del factor aplicado al original de cada canal, con reloj monótono. Si
+cambia la decisión combinada antes de terminar una rampa, el nuevo recorrido
+empieza en el último factor aplicado al stream y usa la duración del nuevo
+sentido. Un cambio de causa que mantenga la decisión no reinicia la rampa.
+Un stream nuevo durante la recuperación queda a su propio volumen. Al detener
+el daemon, la limpieza intenta restaurar los originales de inmediato.
 
 ## Reconexión
 

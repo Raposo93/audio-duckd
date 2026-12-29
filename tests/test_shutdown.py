@@ -9,6 +9,7 @@ import pytest
 
 from audio_duckd.__main__ import main
 from audio_duckd.backend import BackendError, Stream
+from audio_duckd.config import Config
 
 
 class ShutdownBackend:
@@ -73,6 +74,8 @@ def run_daemon():
 
         with patch("sys.argv", ["audio-duckd", *(["--inspect"] if inspect else [])]), \
              patch("audio_duckd.__main__.PulseBackend", return_value=backend), \
+             patch("audio_duckd.__main__.load_config", return_value=Config(
+                 attenuation_ramp_seconds=0, restoration_ramp_seconds=0)), \
              patch("audio_duckd.__main__.DiscordMonitor", return_value=monitor), \
              patch("audio_duckd.__main__.monotonic", side_effect=lambda: now), \
              patch("audio_duckd.__main__.signal.signal", side_effect=install), \

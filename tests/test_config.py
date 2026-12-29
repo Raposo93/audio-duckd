@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from audio_duckd.__main__ import main
 from audio_duckd.config import Applications, Config, ConfigError, DiscordConfig, load_config
 
@@ -110,3 +112,10 @@ class ConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize("field", ["attenuation_ramp_seconds", "restoration_ramp_seconds"])
+@pytest.mark.parametrize("value", [-0.01, float("inf"), float("nan"), True, "0.2", None])
+def test_invalid_ramp_duration_is_rejected(field, value):
+    with pytest.raises(ConfigError, match=field):
+        Config(**{field: value})

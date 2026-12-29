@@ -100,8 +100,8 @@ def main() -> int:
                     if args.monitor_discord:
                         levels["active"] = discord_active
                         print(json.dumps(levels, allow_nan=False), flush=True)
-                    elif now >= next_refresh or discord_active != previous_discord:
-                        policy.refresh(discord_active=discord_active)
+                    elif policy.ramping or now >= next_refresh or discord_active != previous_discord:
+                        policy.refresh(discord_active=discord_active, now=now)
                         next_refresh = now + 0.5
                         previous_discord = discord_active
                 except BackendDisconnected as exc:

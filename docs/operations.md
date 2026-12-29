@@ -365,6 +365,17 @@ durante atenuación y verificar restauración por canal. Volver a arrancar y rep
 la [prueba de reconexión](#comprobación-real-de-reconexión) observando los logs
 con `journalctl`. Registrar los resultados antes de cerrar el issue.
 
+## Comprobación auditiva de las rampas
+
+Pendiente para [#24](https://github.com/Raposo93/audio-duckd/issues/24). Con el
+servicio de usuario instalado y las duraciones efectivas anotadas, repetir la
+[prueba combinada](#comprobación-real-de-atenuación-combinada) escuchando Brave.
+Comprobar el suavizado y la respuesta con Linphone solo, Discord solo y ambos.
+Terminar una causa mientras sigue la otra. Reactivar Discord durante una
+recuperación y comprobar que el volumen baja desde el nivel alcanzado. Verificar
+con `--inspect` el volumen por canal antes y después y repetir la parada durante
+una rampa. Registrar los resultados auditivos y los tiempos configurados.
+
 ## Registro de resultados
 
 Registrar fecha con zona horaria, commit y cambios locales, versiones, configuración

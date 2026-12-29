@@ -9,6 +9,7 @@ import pytest
 
 from audio_duckd.__main__ import main
 from audio_duckd.backend import BackendDisconnected, Stream
+from audio_duckd.config import Config
 
 
 class SessionBackend:
@@ -36,7 +37,7 @@ class SessionBackend:
         self.closed = True
 
 
-def run_sessions(attempts, on_wait, *, monitor=None, tick=0.5):
+def run_sessions(attempts, on_wait, *, monitor=None, tick=0.5, config=None):
     stopped = Event()
     factory = Mock(side_effect=attempts)
     waits = []
@@ -51,6 +52,8 @@ def run_sessions(attempts, on_wait, *, monitor=None, tick=0.5):
 
     with patch("sys.argv", ["audio-duckd"]), \
          patch("audio_duckd.__main__.PulseBackend", factory), \
+         patch("audio_duckd.__main__.load_config", return_value=config or Config(
+             attenuation_ramp_seconds=0, restoration_ramp_seconds=0)), \
          patch("audio_duckd.__main__.DiscordMonitor", return_value=monitor), \
          patch("audio_duckd.__main__.monotonic", side_effect=lambda: len(waits) * tick), \
          patch("audio_duckd.__main__.signal.signal"), \
@@ -276,3 +279,33 @@ def test_daemon_applies_discord_transitions_between_regular_volume_polls():
     assert result == 0
     assert backend.writes[-1] == (target.identity, target.volumes)
     monitor.close.assert_called_once()
+
+
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_stop_or_disconnect_during_default_attenuation_ramp(disconnect):
+    target = Stream(1, "playback", "brave", 101, "42", (0.8, 0.6))
+    phone = Stream(2, "capture", "linphone", 102, "43", (1.0,))
+    first, second = SessionBackend(target, phone), SessionBackend(target, phone)
+
+    def advance(stopped, waits):
+        if len(waits) == 2:
+            assert first.items[0].volumes == pytest.approx((0.64, 0.48))
+            if disconnect:
+                first.disconnect = True
+            else:
+                stopped.set()
+        if len(waits) == 8:
+            stopped.set()
+
+    result, count, _ = run_sessions([first, second], advance, tick=0.05, config=Config())
+    assert first.closed
+    if disconnect:
+        assert result == 1
+        assert count == 2
+        assert second.closed
+        assert second.writes == []
+    else:
+        assert result == 0
+        assert count == 1
+        assert len(first.writes) == 2
+        assert first.writes[-1] == (target.identity, target.volumes)

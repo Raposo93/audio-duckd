@@ -20,6 +20,12 @@ mensaje de error y salida con código 2 **antes de conectar o modificar audio**.
 | `applications.discord` | `["Discord"]` | Binarios reservados para Discord, excluidos de los objetivos. |
 | `applications.targets` | `["brave"]` | Binarios cuyos streams de reproducción se atenúan. |
 | `attenuation_factor` | `0.2` | Multiplicador del volumen original de cada canal, entre 0 y 1 inclusive. 0 silencia por volumen sin cambiar mute; 1 conserva el volumen. |
+| `attenuation_ramp_seconds` | `0.2` | Duración de la rampa hacia el factor de atenuación, en segundos. Finita y no negativa. Cero aplica el factor de inmediato. |
+| `restoration_ramp_seconds` | `0.5` | Duración de la rampa hacia el volumen original, en segundos. Finita y no negativa. Cero restaura de inmediato. |
+
+Los valores iniciales de 200 y 500 ms favorecen una entrada rápida y una
+recuperación más pausada. Son puntos de partida para la prueba auditiva. Las
+rampas no cambian los tiempos de detección de actividad de Discord.
 
 Cada selector es el nombre exacto y sensible a mayúsculas de
 `application.process.binary`, tal como aparece en `--inspect` tras retirar el

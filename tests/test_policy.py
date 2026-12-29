@@ -1,5 +1,6 @@
 from dataclasses import replace
 import unittest
+
 import pytest
 
 from audio_duckd.backend import BackendDisconnected, BackendError, Stream
@@ -28,16 +29,20 @@ class FakeBackend:
                       for s in self.items]
 
 
+def instant_config(**kwargs):
+    return Config(attenuation_ramp_seconds=0, restoration_ramp_seconds=0, **kwargs)
+
+
 class PolicyTests(unittest.TestCase):
     def setUp(self):
         self.brave = stream(1, "brave")
         self.linphone = stream(2, "linphone", mute=True, corked=True)
         self.discord = stream(3, "Discord")
         self.backend = FakeBackend(self.brave, self.discord)
-        self.policy = DuckingPolicy(self.backend)
+        self.policy = DuckingPolicy(self.backend, instant_config())
 
     def test_custom_selectors_and_multiple_targets(self):
-        config = Config(applications=Applications(
+        config = instant_config(applications=Applications(
             linphone=("phone",), discord=("chat",), targets=("music", "browser")),
             attenuation_factor=0.5)
         backend = FakeBackend(stream(1, "music"), stream(2, "browser"),
@@ -53,7 +58,7 @@ class PolicyTests(unittest.TestCase):
         for factor in (0, 0.2, 1):
             with self.subTest(factor=factor):
                 backend = FakeBackend(stream(1, "brave", (0.1, 0.05)), self.linphone)
-                policy = DuckingPolicy(backend, Config(attenuation_factor=factor))
+                policy = DuckingPolicy(backend, instant_config(attenuation_factor=factor))
                 policy.refresh()
                 policy.refresh()
                 self.assertEqual(backend.items[0].volumes, (0.1 * factor, 0.05 * factor))
@@ -84,7 +89,7 @@ class PolicyTests(unittest.TestCase):
         for restoring in (False, True):
             with self.subTest(restoring=restoring):
                 backend = FakeBackend(self.brave, self.linphone)
-                policy = DuckingPolicy(backend)
+                policy = DuckingPolicy(backend, instant_config())
                 policy.refresh()
                 backend.items = [replace(self.brave, volumes=(0.1,))]
                 policy.refresh(restoring=restoring)
@@ -100,7 +105,7 @@ class PolicyTests(unittest.TestCase):
         second = stream(4, "brave", (0.1, 0.05))
         vanished = stream(5, "brave", (0.3,))
         backend = FakeBackend(first, second, vanished, self.linphone)
-        policy = DuckingPolicy(backend)
+        policy = DuckingPolicy(backend, instant_config())
         policy.refresh()
         self.assertEqual([s.volumes for s in backend.items[:3]],
                          [(0.8 * 0.2, 0.6 * 0.2), (0.1 * 0.2, 0.05 * 0.2), (0.3 * 0.2,)])
@@ -213,7 +218,7 @@ class PolicyTests(unittest.TestCase):
         second = stream(4, "brave", (0.1, 0.05))
         vanished = stream(5, "brave", (0.3,))
         backend = FakeBackend(self.brave, second, vanished, self.linphone)
-        policy = DuckingPolicy(backend)
+        policy = DuckingPolicy(backend, instant_config())
         policy.refresh()
         write = backend.set_volume
 
@@ -260,7 +265,7 @@ def test_combined_causes_use_one_attenuation_and_restore_after_last(first, endin
     phone = replace(stream(2, "linphone"), direction="capture", mute=True, corked=True)
     discord = stream(3, "Discord")
     backend = FakeBackend(brave, discord)
-    policy = DuckingPolicy(backend)
+    policy = DuckingPolicy(backend, instant_config())
     caplog.set_level("INFO", logger="audio_duckd.policy")
 
     def refresh(linphone, discord_active):
@@ -280,3 +285,93 @@ def test_combined_causes_use_one_attenuation_and_restore_after_last(first, endin
     assert len(backend.writes) == 2
     assert sum("Ducking activity:" in record.message for record in caplog.records) == 4
     assert sum("ducking=True" in record.message for record in caplog.records) == 3
+
+
+def test_ramps_reverse_from_last_applied_factor_and_keep_original_channels():
+    brave = stream(1, "brave", (0.8, 0.6), mute=True)
+    phone, discord = stream(2, "linphone"), stream(3, "Discord")
+    backend = FakeBackend(brave, phone, discord)
+    policy = DuckingPolicy(backend)
+
+    def verify(now, factor, *, discord_active=False):
+        policy.refresh(now=now, discord_active=discord_active)
+        assert backend.items[0].volumes == pytest.approx(tuple(v * factor for v in brave.volumes))
+        assert backend.items[0].mute
+
+    verify(0, 1)
+    assert backend.writes == []
+    verify(0.05, 0.8, discord_active=True)
+    backend.items.pop(1)
+    verify(0.10, 0.6, discord_active=True)
+    before_reverse = list(backend.writes)
+    verify(0.15, 0.6)
+    assert backend.writes == before_reverse
+    verify(0.25, 0.68)
+    verify(0.30, 0.68, discord_active=True)
+    verify(0.40, 0.44, discord_active=True)
+    verify(0.51, 0.2, discord_active=True)
+    writes = len(backend.writes)
+    verify(0.55, 0.2, discord_active=True)
+    assert len(backend.writes) == writes
+    verify(0.60, 0.2)
+    verify(0.85, 0.6)
+    verify(1.11, 1)
+    assert backend.items[0].volumes == brave.volumes
+    assert policy.saved == {}
+    assert backend.items[1] == discord
+    assert all(binary == "brave" for binary, _, _ in backend.writes)
+
+
+def test_ramps_follow_independent_streams_and_index_reuse():
+    brave = stream(1, "brave")
+    backend = FakeBackend(brave)
+    policy = DuckingPolicy(backend)
+    policy.refresh(discord_active=True, now=0)
+    policy.refresh(discord_active=True, now=0.1)
+    new = stream(4, "brave", (0.3,))
+    backend.items.append(new)
+    policy.refresh(discord_active=True, now=0.15)
+    assert backend.items[1] == new
+    policy.refresh(discord_active=True, now=0.2)
+    assert backend.items[0].volumes == tuple(v * 0.2 for v in brave.volumes)
+    assert backend.items[1].volumes == pytest.approx((0.24,))
+
+    replacement = replace(brave, client=500, volumes=(0.45, 0.25))
+    backend.items[0] = replacement
+    policy.refresh(now=0.25)
+    del backend.items[1]
+    policy.refresh(now=0.3)
+    policy.refresh(now=1)
+    assert backend.items == [replacement]
+    assert policy.saved == {}
+
+
+@pytest.mark.parametrize("attenuation,restoration", [(0, 0.5), (0.2, 0)])
+def test_zero_duration_applies_only_to_the_configured_direction(attenuation, restoration):
+    brave = stream(1, "brave")
+    backend = FakeBackend(brave)
+    policy = DuckingPolicy(backend, Config(attenuation_ramp_seconds=attenuation,
+                                         restoration_ramp_seconds=restoration))
+    ducked = tuple(v * 0.2 for v in brave.volumes)
+    policy.refresh(now=0, discord_active=True)
+    assert backend.items[0].volumes == (brave.volumes if attenuation else ducked)
+    policy.refresh(now=0.3, discord_active=True)
+    assert backend.items[0].volumes == ducked
+    policy.refresh(now=0.4)
+    assert backend.items[0].volumes == (ducked if restoration else brave.volumes)
+    policy.refresh(now=0.95)
+    assert backend.items[0].volumes == brave.volumes
+
+
+def test_shutdown_bypasses_a_partly_completed_restoration():
+    brave = stream(1, "brave")
+    backend = FakeBackend(brave)
+    policy = DuckingPolicy(backend)
+    policy.refresh(discord_active=True, now=0)
+    policy.refresh(discord_active=True, now=0.2)
+    policy.refresh(now=0.3)
+    policy.refresh(now=0.4)
+    assert backend.items[0].volumes == pytest.approx((0.288, 0.216))
+    policy.refresh(restoring=True, now=0.41)
+    assert backend.items[0].volumes == brave.volumes
+    assert policy.saved == {}

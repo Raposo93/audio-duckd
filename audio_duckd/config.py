@@ -72,11 +72,15 @@ class Config:
     applications: Applications = field(default_factory=Applications)
     attenuation_factor: float = 0.2
     discord: DiscordConfig = field(default_factory=DiscordConfig)
+    attenuation_ramp_seconds: float = 0.2
+    restoration_ramp_seconds: float = 0.5
 
     def __post_init__(self):
         if not isinstance(self.applications, Applications) or not isinstance(self.discord, DiscordConfig):
             raise ConfigError("applications and discord must be valid configurations")
         _number("attenuation_factor", self.attenuation_factor, minimum=0, maximum=1)
+        for name in ("attenuation_ramp_seconds", "restoration_ramp_seconds"):
+            _number(name, getattr(self, name), minimum=0)
 
     def is_target(self, binary: str) -> bool:
         apps = self.applications
@@ -108,7 +112,7 @@ def load_config(path: str | Path | None = None) -> Config:
         data = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
     except (OSError, UnicodeError, ValueError) as exc:
         raise ConfigError(f"Could not read configuration {path}: {exc}") from exc
-    data = _object(data, {"applications", "attenuation_factor", "discord"}, "config")
+    data = _object(data, set(Config.__dataclass_fields__), "config")
     apps = _object(data.get("applications", {}), {"linphone", "discord", "targets"}, "applications")
     discord = _object(data.get("discord", {}), set(DiscordConfig.__dataclass_fields__), "discord")
-    return Config(Applications(**apps), data.get("attenuation_factor", 0.2), DiscordConfig(**discord))
+    return Config(**(data | {"applications": Applications(**apps), "discord": DiscordConfig(**discord)}))
