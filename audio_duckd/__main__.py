@@ -4,7 +4,9 @@ import argparse
 from dataclasses import asdict
 import json
 import logging
+import os
 import signal
+import socket
 from threading import Event
 from time import monotonic
 
@@ -14,6 +16,17 @@ from .detection import DiscordActivity
 from .policy import DuckingPolicy
 from .config import ConfigError, load_config
 from .monitor import DiscordMonitor, POLL_SECONDS
+
+
+def acquire_controller_lock():
+    # Linux abstract sockets disappear when closed, even after a crash.
+    lock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        lock.bind(f"\0audio-duckd-controller-{os.getuid()}")
+    except OSError:
+        lock.close()
+        raise
+    return lock
 
 
 def main() -> int:
@@ -33,6 +46,13 @@ def main() -> int:
     except ConfigError as exc:
         parser.error(str(exc))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    controller_lock = None
+    if not (args.inspect or args.monitor_discord or args.calibrate_discord is not None):
+        try:
+            controller_lock = acquire_controller_lock()
+        except OSError as exc:
+            logging.error("Could not acquire the audio-duckd controller lock: %s", exc)
+            return 1
     stopped = Event()
     previous_handlers = {}
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -140,8 +160,12 @@ def main() -> int:
                             logging.error("Could not close audio backend on exit: %s", exc)
                             result = 1
             finally:
-                for signum, handler in previous_handlers.items():
-                    signal.signal(signum, handler)
+                try:
+                    for signum, handler in previous_handlers.items():
+                        signal.signal(signum, handler)
+                finally:
+                    if controller_lock is not None:
+                        controller_lock.close()
     return result
 
 

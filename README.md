@@ -67,5 +67,5 @@ Comprobación local sin servidor de audio, tras instalar las
 - [Operación, recuperación y pruebas reales](docs/operations.md).
 - [Instrucciones de trabajo para agentes](AGENTS.md).
 
-El servicio systemd incluido es legado; la instalación definitiva sigue pendiente.
-Ver las [precauciones de ejecución](docs/operations.md#ejecución) antes de probarlo.
+Para iniciar el daemon con la sesión, seguir la
+[instalación y migración del servicio de usuario](docs/operations.md#instalación-como-servicio-de-usuario).
