@@ -9,6 +9,7 @@ from threading import Event
 from time import monotonic
 
 from .backend import BackendDisconnected, BackendError, PulseBackend
+from .calibration import calibrate
 from .detection import DiscordActivity
 from .policy import DuckingPolicy
 from .config import ConfigError, load_config
@@ -21,8 +22,12 @@ def main() -> int:
     modes.add_argument("--inspect", action="store_true", help="Print streams as JSON without modifying audio")
     modes.add_argument("--monitor-discord", action="store_true",
                        help="Print Discord playback levels and activity without changing volumes")
+    modes.add_argument("--calibrate-discord", type=int, metavar="SECONDS",
+                       help="Measure background and speech for SECONDS each (5 to 60)")
     parser.add_argument("--config", metavar="FILE", help="JSON configuration file")
     args = parser.parse_args()
+    if args.calibrate_discord is not None and not 5 <= args.calibrate_discord <= 60:
+        parser.error("--calibrate-discord requires 5 to 60 seconds per phase")
     try:
         config = load_config(args.config)
     except ConfigError as exc:
@@ -41,6 +46,13 @@ def main() -> int:
         if args.inspect:
             backend = PulseBackend(config)
             print(json.dumps([asdict(s) for s in backend.streams()], indent=2))
+        elif args.calibrate_discord is not None:
+            backend = PulseBackend(config)
+            if not stopped.is_set():
+                monitor = DiscordMonitor(backend)
+                if not calibrate(monitor, stopped, args.calibrate_discord,
+                                 config.discord.sample_interval_seconds):
+                    logging.info("Discord calibration cancelled; no thresholds suggested")
         else:
             if args.monitor_discord:
                 logging.info("audio-duckd started; measuring Discord playback")
