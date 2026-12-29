@@ -74,11 +74,14 @@ class Config:
     discord: DiscordConfig = field(default_factory=DiscordConfig)
     attenuation_ramp_seconds: float = 0.2
     restoration_ramp_seconds: float = 0.5
+    attenuation_mode: str = "proportional"
 
     def __post_init__(self):
         if not isinstance(self.applications, Applications) or not isinstance(self.discord, DiscordConfig):
             raise ConfigError("applications and discord must be valid configurations")
         _number("attenuation_factor", self.attenuation_factor, minimum=0, maximum=1)
+        if self.attenuation_mode not in ("proportional", "fixed"):
+            raise ConfigError("attenuation_mode: expected 'proportional' or 'fixed'")
         for name in ("attenuation_ramp_seconds", "restoration_ramp_seconds"):
             _number(name, getattr(self, name), minimum=0)
 

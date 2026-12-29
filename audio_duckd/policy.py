@@ -49,6 +49,13 @@ class DuckingPolicy:
             return False
         return True
 
+    def _duck_factor(self, original: tuple[float, ...]) -> float:
+        factor = self.config.attenuation_factor
+        if self.config.attenuation_mode == "fixed":
+            peak = max(original, default=0.0)
+            return factor / peak if peak > factor else 1.0
+        return factor
+
     def refresh(self, *, discord_active: bool = False, restoring: bool = False,
                 now: float | None = None) -> None:
         streams = self.backend.streams()
@@ -66,7 +73,6 @@ class DuckingPolicy:
         if self.writes_suspended:
             return
         now = monotonic() if now is None else now
-        target = self.config.attenuation_factor if active else 1.0
         duration = self.config.attenuation_ramp_seconds if active else self.config.restoration_ramp_seconds
         if restoring:
             duration = 0.0
@@ -77,14 +83,16 @@ class DuckingPolicy:
             stream = targets[key]
             ramp = self.ramps.get(key)
             # Before the first write, a manual change still belongs to the user.
-            if ramp is None or (key not in self.saved and ramp.original != stream.volumes):
-                ramp = self.ramps[key] = VolumeRamp(target, now, stream.volumes)
-            original = ramp.original
+            new_ramp = ramp is None or (key not in self.saved and ramp.original != stream.volumes)
+            original = stream.volumes if new_ramp else ramp.original
             if len(original) != len(stream.volumes):
                 log.warning("Could not %s target identity=%s: channel count changed "
                             "(saved=%s, current=%s)", "attenuate" if active else "restore",
                             key, len(original), len(stream.volumes))
                 continue
+            target = self._duck_factor(original) if active else 1.0
+            if new_ramp:
+                ramp = self.ramps[key] = VolumeRamp(target, now, original)
             if ramp.target != target:
                 # Reverse from the last applied factor, including after a failed write.
                 ramp.start = ramp.reached
