@@ -308,17 +308,25 @@ indicada. Omitir `--config` para usar los valores predeterminados.
 
 Indicar entre 5 y 60 segundos por fase. Cada fase avisa con 3 segundos de
 antelación. En la primera, mantener la llamada abierta y pedir silencio al
-interlocutor. En la segunda, pedirle que hable a su volumen habitual de forma
-sostenida. Se muestran niveles RMS agregados en dBFS y se resume el rango y
-la mediana de cada fase. Las ventanas sin muestras se excluyen y el silencio
-digital cuenta como una ventana válida.
+interlocutor. En la segunda, pedirle que hable a su volumen habitual, con
+pausas naturales. Se muestran niveles RMS agregados en dBFS y se resume el rango,
+la mediana y el porcentaje de silencio digital de cada fase. Las ventanas sin
+muestras se excluyen y el silencio digital cuenta para la cobertura.
 
 La sugerencia requiere al menos cinco lecturas y la mitad de las esperadas en
-cada fase, sin errores de captura. Compara el percentil 95 del fondo con el
-percentil 20 del habla y requiere al menos 6 dB de separación. Si el primer
-percentil indica silencio digital, se usa −90 dBFS como referencia para el cálculo.
-Los dos umbrales sugeridos quedan entre esas referencias, con el de activación
-por encima del de desactivación.
+cada fase, sin errores de captura. La referencia de fondo es su percentil 95.
+Si este indica silencio digital, se usa −90 dBFS como referencia práctica.
+Una ventana de habla es útil si su nivel es finito y supera la referencia de
+fondo en al menos 6 dB. Se muestra cuántas ventanas cumplen ese criterio.
+Se requieren al menos cinco y al menos el 15 % de las lecturas de la fase de
+habla. El mínimo absoluto descarta unos pocos picos y el porcentual evita que
+un breve fragmento destacado baste en una medición larga, dejando margen para
+pausas. Estos criterios se aplican al nivel y pueden incluir otros sonidos.
+
+El percentil 20 se calcula sobre las ventanas útiles. Los umbrales de liberación
+y activación se sitúan a un tercio y dos tercios de la distancia entre el fondo
+y ese percentil, respectivamente. Si se rechaza la recomendación, el resumen
+indica si faltan flujos, cobertura, capturas válidas o ventanas útiles.
 
 Copiar los valores sugeridos al objeto `discord` de un archivo JSON, conservando
 las demás opciones. Consultar el [contrato de configuración](configuration.md).
@@ -330,8 +338,10 @@ El efecto del control de volumen de Discord depende del punto de captura y la
 configuración de audio. Comparar el RMS con voz sostenida antes y después de un
 cambio de volumen. Repetir la calibración a su ajuste habitual si cambia el RMS.
 
-Para la aceptación real de [#9](https://github.com/Raposo93/audio-duckd/issues/9),
-ejecutar `--monitor-discord --config config.json` con los valores guardados.
+Para la aceptación real de [#9](https://github.com/Raposo93/audio-duckd/issues/9)
+y [#21](https://github.com/Raposo93/audio-duckd/issues/21), calibrar con pausas
+naturales y comprobar el porcentaje de silencio y el recuento de ventanas útiles.
+Después, ejecutar `--monitor-discord --config config.json` con los valores guardados.
 Comprobar que `active` se activa con habla sostenida y se libera tras el silencio
 configurado. Registrar también una fase sin reproducción de Discord para
 comprobar que el calibrador se abstiene. Esta validación sigue pendiente.
