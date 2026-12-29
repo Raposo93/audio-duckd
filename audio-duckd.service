@@ -1,0 +1,12 @@
+[Unit]
+Description=Attenuate selected playback during Linphone or Discord activity
+After=pipewire-pulse.service pulseaudio.service
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/audio-duckd
+ExecStart="%h/.local/share/audio-duckd/.venv/bin/python" -m audio_duckd --config "%E/audio-duckd/config.json"
+Restart=no
+
+[Install]
+WantedBy=default.target

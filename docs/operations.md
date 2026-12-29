@@ -1,23 +1,115 @@
 # Operación y comprobación real
 
-## Ejecución
+## Instalación como servicio de usuario
 
-Ejecutar desde el repositorio siguiendo el [arranque manual](../README.md#arranque-manual).
-Para usar otra configuración, pasar `--config RUTA`; su contrato está en
-[configuration.md](configuration.md).
+Usar una sesión Linux con systemd de usuario y PulseAudio o `pipewire-pulse`.
+Consultar los [requisitos de ejecución](../README.md#arranque-manual) para
+Python, venv y libpulse. Los pasos se ejecutan sin sudo. La unidad
+`audio-duckd.service` carga Python desde `~/.local/share/audio-duckd/.venv`
+y la configuración desde `${XDG_CONFIG_HOME:-$HOME/.config}/audio-duckd/config.json`,
+según el entorno del gestor de usuario. Para usar otra ubicación del código,
+adaptar `WorkingDirectory` y `ExecStart` con `systemctl --user edit audio-duckd.service`.
 
-`linphone-duck.sh` se conserva como lanzador de compatibilidad, sin lógica de audio;
-requiere tener el módulo y `linphone-duck.py` junto a él, y el intérprete con las
-dependencias en `PATH` (o en `PYTHON`). El servicio `linphone-duck.service` es el
-legado: la instalación definitiva con systemd corresponde a otro issue. Para
-probar manualmente, detener cualquier instancia anterior, incluido ese servicio
-si está instalado (`systemctl --user stop linphone-duck.service`), y no ejecutar
-dos instancias simultáneas.
+### Migrar desde linphone-duck
+
+Si existe una instalación anterior, guardar su unidad, el programa al que apunta
+`ExecStart` y sus archivos auxiliares antes de migrar. Consultar la ruta efectiva
+con `systemctl --user cat linphone-duck.service`. Desactivar y detener la unidad
+anterior antes de habilitar la nueva:
+
+```sh
+systemctl --user disable --now linphone-duck.service
+systemctl --user is-active linphone-duck.service
+```
+
+Confirmar que está inactiva y detener también cualquier instancia manual o
+controlador externo que use los mismos objetivos, incluido otro ducking de
+Brave. Comprobar el volumen de los objetivos si la parada anterior falló.
+El daemon Python permite un controlador por usuario, incluidos sus lanzadores
+de compatibilidad. El bloqueo no abarca el Bash histórico ni otros programas.
+Los modos de diagnóstico no escriben volúmenes y se pueden ejecutar por separado.
+
+### Instalar y arrancar
+
+```sh
+git clone https://github.com/Raposo93/audio-duckd.git "$HOME/.local/share/audio-duckd"
+cd "$HOME/.local/share/audio-duckd"
+git rev-parse HEAD
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+mkdir -p "$config_dir/audio-duckd" "$config_dir/systemd/user"
+if [ ! -e "$config_dir/audio-duckd/config.json" ]; then
+    install -m 600 config.example.json "$config_dir/audio-duckd/config.json"
+fi
+install -m 644 audio-duckd.service "$config_dir/systemd/user/audio-duckd.service"
+systemctl --user daemon-reload
+systemctl --user enable --now audio-duckd.service
+systemctl --user status audio-duckd.service
+```
+
+Guardar el hash para reproducir la instalación con `git checkout --detach HASH`
+antes de crear el entorno, y usar el archivo de dependencias de ese commit.
+La unidad inicia el daemon al arrancar el gestor de usuario. La configuración
+se lee al arrancar el proceso. Consultar el [contrato de configuración](configuration.md).
+
+### Operar, actualizar y desinstalar
+
+```sh
+journalctl --user -u audio-duckd.service -f
+systemctl --user stop audio-duckd.service
+systemctl --user start audio-duckd.service
+```
+
+Para actualizar, detener primero el servicio y comprobar los volúmenes si hay
+errores de restauración. En el repositorio de instalación, actualizar con
+`git pull --ff-only` o seleccionar explícitamente el commit deseado si se fijó
+una versión. Volver a ejecutar el comando de pip, copiar la unidad y ejecutar
+`daemon-reload` y `start`. Conservar el JSON local.
+
+El servicio deja la reconexión al proceso y no lo reinicia automáticamente si
+sale. Tras una parada con errores, consultar los logs y comprobar los volúmenes
+antes de arrancarlo de nuevo. Así se respeta la suspensión tras pérdida de
+conexión con originales pendientes.
+
+Para desinstalar, deshabilitar y detener el servicio, quitar la unidad instalada
+y recargar systemd. El repositorio de instalación y la configuración se pueden
+borrar por separado tras guardar cualquier ajuste que se quiera conservar.
+
+```sh
+systemctl --user disable --now audio-duckd.service
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/audio-duckd.service"
+systemctl --user daemon-reload
+```
+
+Para volver al Bash, deshabilitar y detener primero `audio-duckd.service`,
+comprobar la restauración de volúmenes y recuperar la unidad y el ejecutable
+Bash guardados en la migración. Tras `daemon-reload`, ejecutar
+`systemctl --user enable --now linphone-duck.service`. Si no se guardó una
+copia, el commit histórico `f21da68` contiene la unidad que espera el script en
+`~/.local/bin/linphone-duck.sh` y el Bash que requiere `pactl` y `awk`. La
+vuelta a esa versión recupera su comportamiento original, limitado a Linphone.
+El `linphone-duck.sh` del repositorio actual delega en Python.
+
+## Ejecución manual
+
+Detener el servicio activo antes de arrancar un controlador manual. Seguir
+el [arranque manual](../README.md#arranque-manual) y pasar `--config RUTA`
+si se desea usar la misma configuración que el servicio.
 
 ## Diagnóstico y recuperación
 
 `--inspect` enumera streams sin escribir volumen ni mute. No arrancar una segunda
 instancia del daemon para diagnosticar: utilizar ese modo de inspección.
+
+Para comprobar selectores, ejecutar `--inspect --config RUTA` y comparar el
+binario y la dirección de cada stream con los valores configurados. Consultar
+`--monitor-discord --config RUTA` para observar niveles, errores y actividad
+de Discord sin escribir volúmenes. La [regla combinada](behavior.md) excluye
+Linphone y Discord de las escrituras. Silenciar el micrófono de Linphone
+conserva su causa si persisten los streams. En Discord, mute y ensordecimiento
+se controlan desde la aplicación. Si cesa la reproducción medida, la causa
+se libera según la espera configurada.
 
 Los errores de configuración terminan con código 2. El daemon reintenta conexiones
 fallidas; `--inspect` termina con código 1 ante fallos de conexión o enumeración.
@@ -243,6 +335,18 @@ ejecutar `--monitor-discord --config config.json` con los valores guardados.
 Comprobar que `active` se activa con habla sostenida y se libera tras el silencio
 configurado. Registrar también una fase sin reproducción de Discord para
 comprobar que el calibrador se abstiene. Esta validación sigue pendiente.
+
+## Aceptación de la instalación con systemd
+
+Pendiente para [#10](https://github.com/Raposo93/audio-duckd/issues/10). En la
+sesión real, comprobar la migración con la unidad anterior desactivada, el arranque
+de la nueva al iniciar sesión y el rechazo de un segundo controlador manual.
+Ejecutar la [prueba de atenuación combinada](#comprobación-real-de-atenuación-combinada)
+con el servicio activo. Incluye Linphone, Discord, ambos órdenes de salida y una
+reproducción nueva de Brave. Detener con `systemctl --user stop audio-duckd.service`
+durante atenuación y verificar restauración por canal. Volver a arrancar y repetir
+la [prueba de reconexión](#comprobación-real-de-reconexión) observando los logs
+con `journalctl`. Registrar los resultados antes de cerrar el issue.
 
 ## Registro de resultados
 
