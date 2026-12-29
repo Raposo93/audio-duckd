@@ -19,13 +19,21 @@ mensaje de error y salida con código 2 **antes de conectar o modificar audio**.
 | `applications.linphone` | `["linphone"]` | Binarios cuya presencia en reproducción o captura activa el ducking. |
 | `applications.discord` | `["Discord"]` | Binarios reservados para Discord, excluidos de los objetivos. |
 | `applications.targets` | `["brave"]` | Binarios cuyos streams de reproducción se atenúan. |
-| `attenuation_factor` | `0.2` | Multiplicador del volumen original de cada canal, entre 0 y 1 inclusive. 0 silencia por volumen sin cambiar mute; 1 conserva el volumen. |
+| `attenuation_mode` | `"proportional"` | Modo de atenuación. Admite solo `"proportional"` y `"fixed"`. |
+| `attenuation_factor` | `0.2` | En `proportional`, multiplicador del original de cada canal. En `fixed`, techo de volumen para el canal más alto. Número finito entre 0 y 1, ambos incluidos. |
 | `attenuation_ramp_seconds` | `0.2` | Duración de la rampa hacia el factor de atenuación, en segundos. Finita y no negativa. Cero aplica el factor de inmediato. |
 | `restoration_ramp_seconds` | `0.5` | Duración de la rampa hacia el volumen original, en segundos. Finita y no negativa. Cero restaura de inmediato. |
 
 Los valores iniciales de 200 y 500 ms favorecen una entrada rápida y una
 recuperación más pausada. Son puntos de partida para la prueba auditiva. Las
 rampas no cambian los tiempos de detección de actividad de Discord.
+
+Con `proportional`, los valores 80 %, 50 % y 10 % pasan a 16 %, 10 % y 2 %
+cuando el factor es 0,2. Con `fixed` pasan a 20 %, 20 % y 10 %. El modo fijo
+reduce todos los canales del stream en la misma proporción, según el canal
+más alto del original. Cero lleva el volumen a cero en ambos modos. Uno
+conserva el original en modo proporcional y limita los volúmenes superiores
+al 100 % en modo fijo. Los streams silenciosos permanecen a cero.
 
 Cada selector es el nombre exacto y sensible a mayúsculas de
 `application.process.binary`, tal como aparece en `--inspect` tras retirar el

@@ -5,7 +5,7 @@
   a comprobar las causas y aplica los pasos en el sondeo de 50 ms del medidor
   de Discord. Las escrituras se hacen fuera de los callbacks de libpulse.
 - Una sola política atenúa mientras Linphone o Discord estén activos. Si ambas
-  causas coinciden, se conserva un solo original y se aplica el mismo factor.
+  causas coinciden, se conserva un solo original y un solo objetivo por stream.
   Al terminar una causa, se mantiene la atenuación si la otra sigue activa.
   Al terminar ambas se restauran los originales. Se registran los cambios de
   causa y de decisión, sin registrar cada muestra.
@@ -21,6 +21,7 @@
   Los cambios manuales durante el ducking vuelven al original multiplicado por
   el factor vigente en el siguiente sondeo. Al salir se recupera el volumen
   anterior a la atenuación.
+  El objetivo se calcula a partir del original según el [modo configurado](configuration.md).
   El original se guarda una sola vez: los sondeos no acumulan la atenuación. Se
   conserva el balance por canal durante la atenuación y al restaurar.
 

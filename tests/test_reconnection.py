@@ -282,14 +282,18 @@ def test_daemon_applies_discord_transitions_between_regular_volume_polls():
 
 
 @pytest.mark.parametrize("disconnect", [False, True])
-def test_stop_or_disconnect_during_default_attenuation_ramp(disconnect):
+@pytest.mark.parametrize("mode,first_step", [
+    ("proportional", (0.64, 0.48)),
+    ("fixed", (0.65, 0.4875)),
+])
+def test_stop_or_disconnect_during_default_attenuation_ramp(disconnect, mode, first_step):
     target = Stream(1, "playback", "brave", 101, "42", (0.8, 0.6))
     phone = Stream(2, "capture", "linphone", 102, "43", (1.0,))
     first, second = SessionBackend(target, phone), SessionBackend(target, phone)
 
     def advance(stopped, waits):
         if len(waits) == 2:
-            assert first.items[0].volumes == pytest.approx((0.64, 0.48))
+            assert first.items[0].volumes == pytest.approx(first_step)
             if disconnect:
                 first.disconnect = True
             else:
@@ -297,7 +301,8 @@ def test_stop_or_disconnect_during_default_attenuation_ramp(disconnect):
         if len(waits) == 8:
             stopped.set()
 
-    result, count, _ = run_sessions([first, second], advance, tick=0.05, config=Config())
+    config = Config(attenuation_mode=mode)
+    result, count, _ = run_sessions([first, second], advance, tick=0.05, config=config)
     assert first.closed
     if disconnect:
         assert result == 1

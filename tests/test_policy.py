@@ -375,3 +375,64 @@ def test_shutdown_bypasses_a_partly_completed_restoration():
     policy.refresh(restoring=True, now=0.41)
     assert backend.items[0].volumes == brave.volumes
     assert policy.saved == {}
+
+
+@pytest.mark.parametrize("mode,amount,original,expected", [
+    ("proportional", 0.2, (0.8, 0.4), (0.16, 0.08)),
+    ("proportional", 0.2, (0.1,), (0.02,)),
+    ("fixed", 0.2, (0.8, 0.4), (0.2, 0.1)),
+    ("fixed", 0.2, (0.5,), (0.2,)),
+    ("fixed", 0.2, (0.1, 0.05), (0.1, 0.05)),
+    ("fixed", 0.2, (0.2, 0.1), (0.2, 0.1)),
+    ("fixed", 0.2, (0.0, 0.0), (0.0, 0.0)),
+    ("fixed", 0.0, (0.5, 0.25), (0.0, 0.0)),
+    ("fixed", 0.0, (0.0, 0.0), (0.0, 0.0)),
+    ("fixed", 1.0, (0.8, 0.4), (0.8, 0.4)),
+    ("fixed", 1.0, (1.25, 0.625), (1.0, 0.5)),
+    ("fixed", 0.2, (1.5, 0.75), (0.2, 0.1)),
+])
+def test_attenuation_modes_preserve_balance_and_restore_exactly(mode, amount, original, expected):
+    brave = stream(1, "brave", original, mute=True)
+    backend = FakeBackend(brave)
+    policy = DuckingPolicy(backend, instant_config(attenuation_mode=mode, attenuation_factor=amount))
+    policy.refresh(discord_active=True)
+    policy.refresh(discord_active=True)
+    assert backend.items[0].volumes == pytest.approx(expected)
+    assert backend.items[0].mute
+    assert len(backend.writes) == (0 if original == expected else 1)
+    policy.refresh()
+    assert backend.items[0] == brave
+
+
+def test_fixed_ramps_use_originals_across_cause_changes_and_new_targets():
+    brave = stream(1, "brave", (0.8, 0.4))
+    phone = replace(stream(2, "linphone"), direction="capture", mute=True, corked=True)
+    discord = stream(3, "Discord")
+    backend = FakeBackend(brave, phone, discord)
+    policy = DuckingPolicy(backend, Config(attenuation_mode="fixed"))
+
+    policy.refresh(now=0)
+    policy.refresh(now=0.1, discord_active=True)
+    assert backend.items[0].volumes == pytest.approx((0.5, 0.25))
+    backend.items.remove(phone)
+    new = stream(4, "brave", (0.5, 0.25))
+    backend.items.append(new)
+    policy.refresh(now=0.2, discord_active=True)
+    assert backend.items[0].volumes == pytest.approx((0.2, 0.1))
+    assert backend.items[-1] == new
+    policy.refresh(now=0.41, discord_active=True)
+    assert backend.items[-1].volumes == pytest.approx((0.2, 0.1))
+
+    policy.refresh(now=0.5)
+    policy.refresh(now=0.75)
+    assert backend.items[0].volumes == pytest.approx((0.5, 0.25))
+    assert backend.items[-1].volumes == pytest.approx((0.35, 0.175))
+    before = list(backend.items)
+    policy.refresh(now=0.8, discord_active=True)
+    assert backend.items == before
+    policy.refresh(now=1.01, discord_active=True)
+    assert backend.items[0].volumes == pytest.approx((0.2, 0.1))
+    assert backend.items[-1].volumes == pytest.approx((0.2, 0.1))
+    policy.refresh(now=1.02, restoring=True)
+    assert backend.items == [brave, discord, new]
+    assert all(binary == "brave" for binary, _, _ in backend.writes)

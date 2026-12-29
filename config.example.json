@@ -4,6 +4,7 @@
     "discord": ["Discord"],
     "targets": ["brave"]
   },
+  "attenuation_mode": "proportional",
   "attenuation_factor": 0.2,
   "attenuation_ramp_seconds": 0.2,
   "restoration_ramp_seconds": 0.5,

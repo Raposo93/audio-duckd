@@ -36,6 +36,10 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.applications.targets, ("firefox", "mpv"))
         self.assertEqual(config.applications.linphone, ("linphone",))
         self.assertEqual(config.discord.release_seconds, 2)
+        self.assertEqual(config.attenuation_mode, "proportional")
+
+    def test_fixed_mode_is_available_in_json(self):
+        self.assertEqual(self.load({"attenuation_mode": "fixed"}).attenuation_mode, "fixed")
 
     def test_factor_bounds_and_types(self):
         for factor in (0, 1, 0.2):
@@ -112,6 +116,18 @@ class ConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize("value", ["unknown", "FIXED", "", None, True, 1, [], {}])
+def test_invalid_attenuation_mode_fails_before_backend(tmp_path, value):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"attenuation_mode": value}), encoding="utf-8")
+    with patch("sys.argv", ["audio-duckd", "--config", str(path)]), \
+         patch("audio_duckd.__main__.PulseBackend") as backend, \
+         pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    backend.assert_not_called()
 
 
 @pytest.mark.parametrize("field", ["attenuation_ramp_seconds", "restoration_ramp_seconds"])

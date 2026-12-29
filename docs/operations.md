@@ -376,6 +376,26 @@ recuperación y comprobar que el volumen baja desde el nivel alcanzado. Verifica
 con `--inspect` el volumen por canal antes y después y repetir la parada durante
 una rampa. Registrar los resultados auditivos y los tiempos configurados.
 
+## Usar un techo fijo en el servicio
+
+Detener `audio-duckd.service` y editar el objeto raíz del JSON instalado en
+`${XDG_CONFIG_HOME:-$HOME/.config}/audio-duckd/config.json`. Añadir o actualizar
+estos campos, conservando el resto de ajustes, y volver a arrancar el servicio:
+
+```json
+{
+  "attenuation_mode": "fixed",
+  "attenuation_factor": 0.2
+}
+```
+
+Para validar [#26](https://github.com/Raposo93/audio-duckd/issues/26), repetir con
+Brave al 80 %, al 50 % y al 10 %. Usar `--inspect` antes de activar una causa,
+cuando termine la rampa de atenuación y cuando termine la de recuperación.
+Comprobar 20 %, 20 % y 10 % durante la atenuación, respectivamente, y el
+volumen original exacto al finalizar cada prueba. Repetir con canales desiguales
+y comprobar el balance y la restauración por canal. La prueba real sigue pendiente.
+
 ## Registro de resultados
 
 Registrar fecha con zona horaria, commit y cambios locales, versiones, configuración
