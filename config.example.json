@@ -5,6 +5,8 @@
     "targets": ["brave"]
   },
   "attenuation_factor": 0.2,
+  "attenuation_ramp_seconds": 0.2,
+  "restoration_ramp_seconds": 0.5,
   "discord": {
     "activation_threshold_dbfs": -40.0,
     "deactivation_threshold_dbfs": -45.0,

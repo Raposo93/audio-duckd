@@ -1,13 +1,30 @@
 """Save, proportionally attenuate and restore each target stream."""
 
+from dataclasses import dataclass
 import logging
 from math import isclose
+from time import monotonic
 
 from .backend import AudioBackend, BackendDisconnected, BackendError, Stream
 from .config import Config
 from .detection import target_playback, linphone_active
 
 log = logging.getLogger(__name__)
+
+
+@dataclass
+class VolumeRamp:
+    target: float
+    started: float
+    original: tuple[float, ...]
+    start: float = 1.0
+    reached: float = 1.0
+
+    def factor_at(self, now: float, duration: float) -> float:
+        if not duration or now >= self.started + duration:
+            return self.target
+        progress = max(0.0, min(1.0, (now - self.started) / duration))
+        return self.start + (self.target - self.start) * progress
 
 
 class DuckingPolicy:
@@ -18,6 +35,8 @@ class DuckingPolicy:
         self.saved: dict[tuple, tuple[float, ...]] = {}
         self.writes_suspended = writes_suspended
         self.causes = (False, False)
+        self.ramps: dict[tuple, VolumeRamp] = {}
+        self.ramping = False
 
     def _write(self, stream: Stream, volumes: tuple[float, ...], *, restoring: bool = False) -> bool:
         try:
@@ -30,11 +49,14 @@ class DuckingPolicy:
             return False
         return True
 
-    def refresh(self, *, discord_active: bool = False, restoring: bool = False) -> None:
+    def refresh(self, *, discord_active: bool = False, restoring: bool = False,
+                now: float | None = None) -> None:
         streams = self.backend.streams()
         targets = {s.identity: s for s in target_playback(streams, self.config)}
         # Do not transfer a disappeared stream volume to a new stream.
         self.saved = {key: value for key, value in self.saved.items() if key in targets}
+        self.ramps = {key: ramp for key, ramp in self.ramps.items() if key in targets}
+        self.ramping = False
         causes = (False, False) if restoring else (linphone_active(streams, self.config), discord_active)
         active = any(causes) and not self.writes_suspended
         if causes != self.causes:
@@ -43,33 +65,56 @@ class DuckingPolicy:
             self.causes = causes
         if self.writes_suspended:
             return
-        if active:
-            for key, stream in targets.items():
-                original = self.saved.get(key, stream.volumes)
-                desired = tuple(v * self.config.attenuation_factor for v in original)
-                if len(original) != len(stream.volumes):
-                    log.warning("Channel count changed for target id=%s", stream.index)
-                    continue
-                equal = all(isclose(v, target, abs_tol=1 / 65536)
-                            for v, target in zip(stream.volumes, desired))
+        now = monotonic() if now is None else now
+        target = self.config.attenuation_factor if active else 1.0
+        duration = self.config.attenuation_ramp_seconds if active else self.config.restoration_ramp_seconds
+        if restoring:
+            duration = 0.0
+        if not active:
+            # Drop unfinished attacks that never changed a stream.
+            self.ramps = {key: self.ramps[key] for key in self.saved}
+        for key in targets if active else list(self.saved):
+            stream = targets[key]
+            ramp = self.ramps.get(key)
+            # Before the first write, a manual change still belongs to the user.
+            if ramp is None or (key not in self.saved and ramp.original != stream.volumes):
+                ramp = self.ramps[key] = VolumeRamp(target, now, stream.volumes)
+            original = ramp.original
+            if len(original) != len(stream.volumes):
+                log.warning("Could not %s target identity=%s: channel count changed "
+                            "(saved=%s, current=%s)", "attenuate" if active else "restore",
+                            key, len(original), len(stream.volumes))
+                continue
+            if ramp.target != target:
+                # Reverse from the last applied factor, including after a failed write.
+                ramp.start = ramp.reached
+                ramp.target = target
+                ramp.started = now
+            factor = ramp.factor_at(now, duration)
+            if factor != target and ramp.start != target:
+                self.ramping = True
+            desired = tuple(v * factor for v in original)
+            at_final_step = factor == target
+            if stream.volumes == desired:
+                ramp.reached = factor
+            elif (not at_final_step or active and ramp.reached == target) and all(
+                isclose(v, want, rel_tol=0, abs_tol=1 / 65536)
+                for v, want in zip(stream.volumes, desired)
+            ):
+                continue  # Avoid writes below the server's volume resolution.
+            else:
                 try:
-                    changed = equal or self._write(stream, desired)
+                    if not self._write(stream, desired, restoring=not active):
+                        continue
                 except BackendDisconnected:
-                    # The server may have applied the write before the connection failed.
+                    # The server may have applied the write before the acknowledgement was lost.
                     self.saved[key] = original
                     raise
-                if changed:
-                    if key not in self.saved:
-                        log.info("Attenuated target id=%s, factor=%s",
-                                 stream.index, self.config.attenuation_factor)
+                if key not in self.saved:
+                    log.info("Attenuating target id=%s, factor=%s", stream.index, target)
                     self.saved[key] = original
-        else:
-            for key, original in list(self.saved.items()):
-                if len(original) != len(targets[key].volumes):
-                    log.warning("Could not restore target identity=%s: channel count changed "
-                                "(saved=%s, current=%s)", key, len(original),
-                                len(targets[key].volumes))
-                    continue
-                if self._write(targets[key], original, restoring=True):
-                    log.info("Restored target id=%s", targets[key].index)
-                    del self.saved[key]
+                ramp.reached = factor
+            if not active and factor == 1.0:
+                log.info("Restored target id=%s", stream.index)
+                del self.saved[key]
+                del self.ramps[key]
